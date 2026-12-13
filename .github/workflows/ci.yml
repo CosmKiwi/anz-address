@@ -1,12 +1,21 @@
 name: CI
 
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
-  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   verify:
+    name: Build, Typecheck, Lint & Test
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -21,8 +30,10 @@ jobs:
       - name: Build all packages
         run: bun run build
 
-      - name: Typecheck all packages
-        run: bun run typecheck
+      - name: Typecheck all packages & scripts
+        run: |
+          bun run typecheck
+          ./node_modules/.bin/tsc --noEmit
 
       - name: Run unit & packer round-trip tests
         run: bun test
