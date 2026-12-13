@@ -1,0 +1,142 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Expected package version (e.g. 0.2.0); defaults to packages/core/package.json"
+        required: false
+        type: string
+      dry_run:
+        description: "Run npm publish --dry-run without publishing"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build, Verify & Publish to npm
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      # Node 24 ships npm >= 11.5.1 (required for Keyless OIDC Trusted Publishing).
+      # Do NOT set registry-url or NODE_AUTH_TOKEN: doing so writes an empty _authToken and breaks OIDC.
+      - name: Setup Node.js 24 (OIDC npm)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Verify npm version
+        run: npm --version
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build, typecheck & test workspace
+        run: |
+          bun run build
+          bun run typecheck
+          ./node_modules/.bin/tsc --noEmit
+          bun test
+
+      - name: Resolve version & validate workspace alignment
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ "${GITHUB_EVENT_NAME}" == "push" ]]; then
+            VER="${GITHUB_REF_NAME#v}"
+            DRY_RUN="false"
+          else
+            VER="${{ inputs.version }}"
+            if [[ -z "${VER}" ]]; then
+              VER="$(bun -e 'console.log(JSON.parse(await Bun.file("packages/core/package.json").text()).version)')"
+            fi
+            VER="${VER#v}"
+            DRY_RUN="${{ inputs.dry_run }}"
+          fi
+
+          # Verify all 4 publishable packages match VER
+          for pkg in core svelte web-component packer; do
+            PKG_VER="$(bun -e "console.log(JSON.parse(await Bun.file('packages/${pkg}/package.json').text()).version)")"
+            if [[ "${PKG_VER}" != "${VER}" ]]; then
+              echo "::error::Version mismatch in packages/${pkg}/package.json: expected ${VER}, got ${PKG_VER}"
+              exit 1
+            fi
+          done
+
+          if [[ "${VER}" == *-* ]]; then
+            DIST_TAG="next"
+          else
+            DIST_TAG="latest"
+          fi
+
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "dist_tag=${DIST_TAG}" >> "$GITHUB_OUTPUT"
+          echo "dry_run=${DRY_RUN}" >> "$GITHUB_OUTPUT"
+          echo "Resolved release: v${VER} (dist-tag: @${DIST_TAG}, dry_run: ${DRY_RUN})"
+
+      - name: Pack & publish packages in dependency order
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          VER="${{ steps.meta.outputs.version }}"
+          DIST_TAG="${{ steps.meta.outputs.dist_tag }}"
+          DRY_RUN="${{ steps.meta.outputs.dry_run }}"
+
+          PACK_DIR="$(mktemp -d)"
+          trap 'rm -rf "$PACK_DIR"' EXIT
+
+          # Publish in strict dependency order: core first, then dependents & CLI
+          PACKAGES=(
+            "packages/core:cosmkiwi-nz-address"
+            "packages/svelte:cosmkiwi-nz-address-svelte"
+            "packages/web-component:cosmkiwi-nz-address-elements"
+            "packages/packer:cosmkiwi-nz-address-pack"
+          )
+
+          for entry in "${PACKAGES[@]}"; do
+            DIR="${entry%%:*}"
+            SLUG="${entry##*:}"
+            TGZ="${PACK_DIR}/${SLUG}-${VER}.tgz"
+
+            echo "=== Packing ${DIR} ==="
+            bun pm pack --cwd "${DIR}" --destination "${PACK_DIR}"
+
+            if [[ ! -f "${TGZ}" ]]; then
+              echo "::error::Expected tarball not found: ${TGZ}"
+              exit 1
+            fi
+
+            # Guard: ensure bun pm pack resolved all workspace:^ specs
+            if tar -xOf "${TGZ}" package/package.json | grep -q '"workspace:'; then
+              echo "::error::Unresolved workspace: protocol found in ${TGZ}"
+              exit 1
+            fi
+
+            if [[ "${DRY_RUN}" == "true" ]]; then
+              echo "=== Dry-run publish ${TGZ} (@${DIST_TAG}) ==="
+              npm publish "${TGZ}" --access public --tag "${DIST_TAG}" --dry-run
+            else
+              echo "=== Publishing ${TGZ} (@${DIST_TAG}) with OIDC provenance ==="
+              npm publish "${TGZ}" --access public --provenance --tag "${DIST_TAG}"
+            fi
+          done

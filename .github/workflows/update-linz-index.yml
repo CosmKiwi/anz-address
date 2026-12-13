@@ -81,5 +81,6 @@ jobs:
             ./search_index/numbers.bin \
             ./search_index/manifest.json \
             ./search_index/LINZ_ATTRIBUTION.txt \
+            --latest=false \
             --title "NZ Address Binary Index (${{ steps.pack.outputs.artifact_prefix }})" \
             --notes "Automated weekly LINZ NZ Addresses (layer-123113) binary index build. Validated before upload."
