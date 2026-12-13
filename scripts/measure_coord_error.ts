@@ -6,7 +6,11 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import pl from "nodejs-polars";
+import {
+  LazyFrame,
+  type StringView,
+  type TypedArrayResult,
+} from "@cosmkiwi/bun-polars";
 import {
   BinaryIndexReader,
   foldText,
@@ -25,22 +29,63 @@ function toTitleCase(str: string): string {
 
 console.time("⏱️  Differential audit time");
 console.log(`Reading CSV: ${csvPath}`);
-let df = pl.readCSV(csvPath, {
-  columns: [
-    "address_number",
-    "address_number_suffix",
-    "unit",
-    "road_name",
-    "road_name_type",
-    "suburb_locality",
-    "town_city",
-    "territorial_authority",
-    "address_lifecycle",
-    "shape",
-  ],
-});
-df = df.filter(pl.col("address_lifecycle").eq(pl.lit("Current")));
-const records = df.toRecords();
+
+const cols = (() => {
+  using raw = LazyFrame.scanCsv(csvPath, { allStrings: true });
+  const hasRoadNameSuffix = raw.columns.includes("road_name_suffix");
+  const suffixExpr = hasRoadNameSuffix
+    ? `TRIM(COALESCE(road_name_suffix, ''))`
+    : `''`;
+
+  const sql = `
+    WITH parsed AS (
+      SELECT
+        TRIM(COALESCE(road_name, '')) AS road_name,
+        TRIM(COALESCE(road_name_type, '')) AS road_name_type,
+        ${suffixExpr} AS road_name_suffix,
+        TRIM(COALESCE(suburb_locality, '')) AS suburb_locality,
+        TRIM(COALESCE(town_city, '')) AS town_city,
+        TRIM(COALESCE(territorial_authority, '')) AS territorial_authority,
+        TRY_CAST(SPLIT_PART(REPLACE(REPLACE(shape, 'POINT (', ''), ')', ''), ' ', 1) AS DOUBLE) AS lon,
+        TRY_CAST(SPLIT_PART(REPLACE(REPLACE(shape, 'POINT (', ''), ')', ''), ' ', 2) AS DOUBLE) AS lat,
+        COALESCE(TRY_CAST(address_number AS INTEGER), 0) AS raw_num,
+        COALESCE(TRY_CAST(unit AS INTEGER), 0) AS raw_unit,
+        UPPER(LEFT(TRIM(COALESCE(address_number_suffix, '')), 1)) AS sfx
+      FROM self
+      WHERE address_lifecycle = 'Current'
+    )
+    SELECT
+      road_name,
+      road_name_type,
+      road_name_suffix,
+      suburb_locality,
+      town_city,
+      territorial_authority,
+      lon,
+      lat,
+      CAST(CASE WHEN raw_num >= 0 AND raw_num <= 65535 THEN raw_num ELSE 0 END AS USMALLINT) AS num,
+      CAST(CASE WHEN raw_unit >= 0 AND raw_unit <= 255 THEN raw_unit ELSE 0 END AS UTINYINT) AS unit,
+      sfx
+    FROM parsed
+    WHERE road_name != '' AND lon IS NOT NULL AND lat IS NOT NULL
+  `;
+  using filtered = raw.sql(sql);
+  using df = filtered.collect();
+  return df.toColumnar();
+})();
+
+const colRoadName = cols.road_name as StringView;
+const colRoadNameType = cols.road_name_type as StringView;
+const colRoadNameSuffix = cols.road_name_suffix as StringView;
+const colSuburbLocality = cols.suburb_locality as StringView;
+const colTownCity = cols.town_city as StringView;
+const colTerritorialAuthority = cols.territorial_authority as StringView;
+const colSfx = cols.sfx as StringView;
+const lonArr = (cols.lon as TypedArrayResult).data as Float64Array;
+const latArr = (cols.lat as TypedArrayResult).data as Float64Array;
+const numArr = (cols.num as TypedArrayResult).data as Uint16Array;
+const unitArr = (cols.unit as TypedArrayResult).data as Uint8Array;
+const rowCount = lonArr.length;
 
 // Group CSV rows identically to pack.ts so we can align 1:1 with unpacked search_index leaves
 interface CsvPoint {
@@ -52,45 +97,41 @@ interface CsvPoint {
 }
 
 const corridorPoints = new Map<string, CsvPoint[]>();
+const foldCache = new Map<string, string>();
 
-for (let i = 0; i < records.length; i++) {
-  const row = records[i];
-  const searchKey = foldText(String(row.road_name || ""));
+for (let i = 0; i < rowCount; i++) {
+  const rawRoad = colRoadName.getOrEmpty(i);
+  let searchKey = foldCache.get(rawRoad);
+  if (searchKey === undefined) {
+    searchKey = foldText(rawRoad);
+    foldCache.set(rawRoad, searchKey);
+  }
   if (!searchKey) continue;
 
-  const shapeStr = String(row.shape || "");
-  const spaceIdx = shapeStr.indexOf(" ", 7);
-  const closeParenIdx = shapeStr.indexOf(")", spaceIdx);
-  if (spaceIdx === -1 || closeParenIdx === -1) continue;
-
-  const lon = Number.parseFloat(shapeStr.slice(7, spaceIdx));
-  const lat = Number.parseFloat(shapeStr.slice(spaceIdx + 1, closeParenIdx));
-  if (Number.isNaN(lon) || Number.isNaN(lat)) continue;
-
-  const suburb = String(row.suburb_locality || "").trim().toLowerCase();
-  const city = String(row.town_city || "").trim().toLowerCase();
-  const ta = String(row.territorial_authority || "").trim().toLowerCase();
-  const roadType = toTitleCase(String(row.road_name_type || ""));
+  const suburb = colSuburbLocality.getOrEmpty(i).toLowerCase();
+  const city = colTownCity.getOrEmpty(i).toLowerCase();
+  const ta = colTerritorialAuthority.getOrEmpty(i).toLowerCase();
+  const roadType = [
+    toTitleCase(colRoadNameType.getOrEmpty(i)),
+    toTitleCase(colRoadNameSuffix.getOrEmpty(i)),
+  ]
+    .filter(Boolean)
+    .join(" ");
   const key = `${searchKey}|${roadType}|${suburb}|${city || ta}`;
-
-  const parsedNum = Number.parseInt(String(row.address_number), 10);
-  const num =
-    !Number.isNaN(parsedNum) && parsedNum >= 0 && parsedNum <= 65535
-      ? parsedNum
-      : 0;
-  const suffixStr = String(row.address_number_suffix || "")
-    .trim()
-    .toUpperCase();
-  const suffix = suffixStr.length > 0 ? suffixStr.charCodeAt(0) : 0;
-  const unitRaw = Number.parseInt(String(row.unit), 10) || 0;
-  const unit = unitRaw <= 255 ? unitRaw : 0;
 
   let list = corridorPoints.get(key);
   if (!list) {
     list = [];
     corridorPoints.set(key, list);
   }
-  list.push({ num, suffix, unit, lon, lat });
+  const sfx = colSfx.byteAt(i);
+  list.push({
+    num: numArr[i],
+    suffix: sfx < 0 ? 0 : sfx,
+    unit: unitArr[i],
+    lon: lonArr[i],
+    lat: latArr[i],
+  });
 }
 
 // Load packed search_index
@@ -166,7 +207,12 @@ for (let r = 0; r < manifest.road_names_count; r++) {
     if (!csvList || csvList.length !== leafCount) continue;
 
     csvList.sort(
-      (a, b) => a.num - b.num || a.suffix - b.suffix || a.unit - b.unit,
+      (a, b) =>
+        a.num - b.num ||
+        a.suffix - b.suffix ||
+        a.unit - b.unit ||
+        (a.lon < 0 ? a.lon + 360 : a.lon) - (b.lon < 0 ? b.lon + 360 : b.lon) ||
+        a.lat - b.lat,
     );
 
     const lonMin = typeof manifest.lon_min === "number" ? manifest.lon_min : 166.0;

@@ -33,9 +33,12 @@
     "url": "https://github.com/CosmKiwi/nz-address.git",
     "directory": "packages/packer"
   },
+  "engines": {
+    "bun": ">=1.2.0"
+  },
   "dependencies": {
-    "commander": "^12.1.0",
-    "nodejs-polars": "^0.26.1"
+    "@cosmkiwi/bun-polars": "^0.2.1",
+    "commander": "^12.1.0"
   },
   "license": "MIT"
 }
