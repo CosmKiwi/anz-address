@@ -5,6 +5,7 @@
     formatCorridorLocality,
     formatCorridorStreet,
     matchLeaves,
+    parseAddressQuery,
     resolveAddress,
     type AddressLeaf,
     type CorridorResult,
@@ -296,7 +297,15 @@
     }
 
     if (effectiveMode === "edge") {
-      if (raw.trim().length < 2) {
+      const localParsed = parseAddressQuery(raw);
+      parsedQuery = localParsed;
+      if (localParsed.numberPart && localParsed.roadQuery.length < minVerifyChars) {
+        corridors = [];
+        isLoadingNumbers = false;
+        isOpen = true;
+        return;
+      }
+      if (!localParsed.numberPart && localParsed.roadQuery.length < 2) {
         corridors = [];
         isLoadingNumbers = false;
         isOpen = false;

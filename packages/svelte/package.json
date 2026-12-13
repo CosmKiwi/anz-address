@@ -21,7 +21,8 @@
     "access": "public"
   },
   "scripts": {
-    "build": "bun run scripts/build.ts"
+    "build": "bun run scripts/build.ts",
+    "typecheck": "svelte-check --tsconfig ./tsconfig.json"
   },
   "keywords": [
     "new-zealand",
@@ -41,6 +42,11 @@
   },
   "peerDependencies": {
     "svelte": "^5.0.0"
+  },
+  "devDependencies": {
+    "svelte": "^5.57.1",
+    "svelte-check": "^4.6.0",
+    "typescript": "^6.0.3"
   },
   "dependencies": {
     "@cosmkiwi/nz-address": "workspace:^"

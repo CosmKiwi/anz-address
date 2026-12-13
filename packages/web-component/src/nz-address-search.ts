@@ -3,6 +3,7 @@ import {
   formatCorridorLocality,
   formatCorridorStreet,
   matchLeaves,
+  parseAddressQuery,
   resolveAddress,
   type AddressLeaf,
   type CorridorResult,
@@ -726,7 +727,19 @@ export class NZAddressSearchElement extends BaseHTMLElement {
     }
 
     if (this.mode === "edge") {
-      if (raw.trim().length < 2) {
+      const localParsed = parseAddressQuery(raw);
+      this.parsedQuery = localParsed;
+      if (
+        localParsed.numberPart &&
+        localParsed.roadQuery.length < this.minVerifyChars
+      ) {
+        this.corridors = [];
+        this.isLoadingNumbers = false;
+        this.isOpen = true;
+        this.renderState();
+        return;
+      }
+      if (!localParsed.numberPart && localParsed.roadQuery.length < 2) {
         this.corridors = [];
         this.isLoadingNumbers = false;
         this.isOpen = false;
