@@ -1,7 +1,11 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import pl from "nodejs-polars";
+import {
+  LazyFrame,
+  type StringView,
+  type TypedArrayResult,
+} from "@cosmkiwi/bun-polars";
 
 interface SuburbMeta {
   id: number;
@@ -10,18 +14,16 @@ interface SuburbMeta {
   ta: string;
 }
 
-interface AddressRecord {
-  num: number;
-  suffix: number;
-  unit: number;
-  lon: number;
-  lat: number;
+interface RowRun {
+  start: number;
+  end: number;
 }
 
 interface CorridorRecord {
   suburbId: number;
   typeId: number;
-  numbers: AddressRecord[];
+  count: number;
+  runs: RowRun[];
 }
 
 interface RoadGroup {
@@ -80,38 +82,94 @@ export async function packAddresses(
 
   console.log(`Reading LINZ address data from: ${csvPath}`);
 
-  const headerFd = fs.openSync(csvPath, "r");
-  const headerBuf = Buffer.alloc(4096);
-  const headerBytes = fs.readSync(headerFd, headerBuf, 0, headerBuf.length, 0);
-  fs.closeSync(headerFd);
-  const firstLine = headerBuf.toString("utf8", 0, headerBytes).split(/\r?\n/, 1)[0] || "";
-  const hasRoadNameSuffix = firstLine
-    .split(",")
-    .some((col) => col.replace(/^"|"$/g, "").trim() === "road_name_suffix");
+  // Push CSV filtering, WKT lon/lat parsing + antimeridian wrap, integer casting,
+  // and corridor/address sorting into multi-threaded Rust Polars SQL.
+  // Handles are freed deterministically via `using` right after `toColumnar()`.
+  const cols = (() => {
+    using raw = LazyFrame.scanCsv(csvPath, { allStrings: true });
+    const hasRoadNameSuffix = raw.columns.includes("road_name_suffix");
+    const suffixExpr = hasRoadNameSuffix
+      ? `TRIM(COALESCE(road_name_suffix, ''))`
+      : `''`;
 
-  const columns = [
-    "address_id",
-    "address_number",
-    "address_number_suffix",
-    "unit",
-    "road_name",
-    "road_name_type",
-    ...(hasRoadNameSuffix ? ["road_name_suffix"] : []),
-    "suburb_locality",
-    "town_city",
-    "territorial_authority",
-    "address_lifecycle",
-    "shape",
-  ];
+    const sql = `
+      WITH parsed AS (
+        SELECT
+          TRIM(COALESCE(road_name, '')) AS road_name,
+          TRIM(COALESCE(road_name_type, '')) AS road_name_type,
+          ${suffixExpr} AS road_name_suffix,
+          TRIM(COALESCE(suburb_locality, '')) AS suburb_locality,
+          TRIM(COALESCE(town_city, '')) AS town_city,
+          TRIM(COALESCE(territorial_authority, '')) AS territorial_authority,
+          TRY_CAST(SPLIT_PART(REPLACE(REPLACE(shape, 'POINT (', ''), ')', ''), ' ', 1) AS DOUBLE) AS raw_lon,
+          TRY_CAST(SPLIT_PART(REPLACE(REPLACE(shape, 'POINT (', ''), ')', ''), ' ', 2) AS DOUBLE) AS lat,
+          COALESCE(TRY_CAST(address_number AS INTEGER), 0) AS raw_num,
+          COALESCE(TRY_CAST(unit AS INTEGER), 0) AS raw_unit,
+          UPPER(LEFT(TRIM(COALESCE(address_number_suffix, '')), 1)) AS sfx
+        FROM self
+        WHERE address_lifecycle = 'Current'
+      ),
+      clean AS (
+        SELECT
+          road_name,
+          road_name_type,
+          road_name_suffix,
+          suburb_locality,
+          town_city,
+          territorial_authority,
+          CASE WHEN raw_lon < 0 THEN raw_lon + 360.0 ELSE raw_lon END AS lon,
+          lat,
+          CAST(CASE WHEN raw_num >= 0 AND raw_num <= 65535 THEN raw_num ELSE 0 END AS USMALLINT) AS num,
+          CAST(CASE WHEN raw_unit >= 0 AND raw_unit <= 255 THEN raw_unit ELSE 0 END AS UTINYINT) AS unit,
+          sfx
+        FROM parsed
+        WHERE road_name != '' AND raw_lon IS NOT NULL AND lat IS NOT NULL
+      )
+      SELECT
+        road_name,
+        road_name_type,
+        road_name_suffix,
+        suburb_locality,
+        town_city,
+        territorial_authority,
+        lon,
+        lat,
+        num,
+        unit,
+        sfx
+      FROM clean
+      ORDER BY
+        road_name,
+        suburb_locality,
+        town_city,
+        territorial_authority,
+        road_name_type,
+        road_name_suffix,
+        num,
+        sfx,
+        unit,
+        lon,
+        lat
+    `;
 
-  let df = pl.readCSV(csvPath, { columns });
+    using filtered = raw.sql(sql);
+    using df = filtered.collect();
+    console.log(`Ingesting ${df.height.toLocaleString()} current addresses...`);
+    return df.toColumnar();
+  })();
 
-  console.log(`Total rows read from CSV: ${df.height.toLocaleString()}`);
-
-  df = df.filter(pl.col("address_lifecycle").eq(pl.lit("Current")));
-  console.log(`Ingesting ${df.height.toLocaleString()} current addresses...`);
-
-  const records = df.toRecords();
+  const colRoadName = cols.road_name as StringView;
+  const colRoadNameType = cols.road_name_type as StringView;
+  const colRoadNameSuffix = cols.road_name_suffix as StringView;
+  const colSuburbLocality = cols.suburb_locality as StringView;
+  const colTownCity = cols.town_city as StringView;
+  const colTerritorialAuthority = cols.territorial_authority as StringView;
+  const colSfx = cols.sfx as StringView;
+  const lonArr = (cols.lon as TypedArrayResult).data as Float64Array;
+  const latArr = (cols.lat as TypedArrayResult).data as Float64Array;
+  const numArr = (cols.num as TypedArrayResult).data as Uint16Array;
+  const unitArr = (cols.unit as TypedArrayResult).data as Uint8Array;
+  const rowCount = lonArr.length;
 
   // 1. Intern strings & track unique road types
   const stringMap = new Map<string, number>();
@@ -148,92 +206,85 @@ export async function packAddresses(
     return roadTypeMap.get(t)!;
   }
 
-  // 2. Suburbs lookup
+  // 2. Suburbs lookup + memoized NFD folding on unique road names
   const suburbMap = new Map<string, SuburbMeta>();
   let nextSuburbId = 1;
+  const foldCache = new Map<string, string>();
 
-  // 3. Hierarchical Grouping: Road Name (folded key) -> Corridors -> Numbers
+  // 3. Single linear pass over pre-sorted runs: decode strings only at run boundaries (~81k vs 2.43M)
+  //    and record [start, end) slices instead of allocating 2.43M AddressRecord JS objects.
   const roadMap = new Map<string, RoadGroup>();
 
-  for (let i = 0; i < records.length; i++) {
-    const row = records[i];
-    const displayRoadName = String(row.road_name || "").trim();
-    const searchKey = foldSearchKey(displayRoadName);
-    if (!searchKey) continue;
-
-    // Parse WKT "POINT (173.0352563333 -40.86479353962494)"
-    const shapeStr = String(row.shape || "");
-    const spaceIdx = shapeStr.indexOf(" ", 7);
-    const closeParenIdx = shapeStr.indexOf(")", spaceIdx);
-    if (spaceIdx === -1 || closeParenIdx === -1) continue;
-
-    const rawLon = Number.parseFloat(shapeStr.slice(7, spaceIdx));
-    const lat = Number.parseFloat(shapeStr.slice(spaceIdx + 1, closeParenIdx));
-    if (Number.isNaN(rawLon) || Number.isNaN(lat)) continue;
-    // Wrap antimeridian-crossing NZ islands (Chatham Islands ~ -176.5° -> +183.5°)
-    const lon = rawLon < 0 ? rawLon + 360.0 : rawLon;
-
-    // Suburb registration
-    const suburbStr = String(row.suburb_locality || "").trim();
-    const cityStr = String(row.town_city || "").trim();
-    const taStr = String(row.territorial_authority || "").trim();
-    const subKey = `${suburbStr}:${cityStr}:${taStr}`.toLowerCase();
-
-    let subMeta = suburbMap.get(subKey);
-    if (!subMeta) {
-      subMeta = {
-        id: nextSuburbId++,
-        suburb: suburbStr,
-        city: cityStr,
-        ta: taStr,
-      };
-      suburbMap.set(subKey, subMeta);
-    }
-
-    const typeId = getRoadTypeId(
-      String(row.road_name_type || ""),
-      String(row.road_name_suffix || ""),
-    );
-
-    let road = roadMap.get(searchKey);
-    if (!road) {
-      road = { searchKey, displayName: displayRoadName, corridors: [] };
-      roadMap.set(searchKey, road);
-    } else if (
-      displayRoadName !== road.displayName &&
-      displayRoadName.normalize("NFC") !== displayRoadName.normalize("NFD") &&
-      road.displayName.normalize("NFC") === road.displayName.normalize("NFD")
+  let runStart = 0;
+  while (runStart < rowCount) {
+    let runEnd = runStart + 1;
+    while (
+      runEnd < rowCount &&
+      colRoadName.equals(runEnd, runStart) &&
+      colSuburbLocality.equals(runEnd, runStart) &&
+      colTownCity.equals(runEnd, runStart) &&
+      colTerritorialAuthority.equals(runEnd, runStart) &&
+      colRoadNameType.equals(runEnd, runStart) &&
+      colRoadNameSuffix.equals(runEnd, runStart)
     ) {
-      // Prefer macron-bearing official LINZ display spelling when both variants exist
-      road.displayName = displayRoadName;
+      runEnd++;
     }
 
-    let corridor = road.corridors.find(
-      (c) => c.suburbId === subMeta.id && c.typeId === typeId,
-    );
-    if (!corridor) {
-      corridor = { suburbId: subMeta.id, typeId, numbers: [] };
-      road.corridors.push(corridor);
+    const displayRoadName = colRoadName.getOrEmpty(runStart);
+    let searchKey = foldCache.get(displayRoadName);
+    if (searchKey === undefined) {
+      searchKey = foldSearchKey(displayRoadName);
+      foldCache.set(displayRoadName, searchKey);
     }
 
-    const parsedNum = Number.parseInt(String(row.address_number), 10);
-    const num =
-      !Number.isNaN(parsedNum) && parsedNum >= 0 && parsedNum <= 65535
-        ? parsedNum
-        : 0;
-    const suffixStr = String(row.address_number_suffix || "")
-      .trim()
-      .toUpperCase();
-    const suffix = suffixStr.length > 0 ? suffixStr.charCodeAt(0) : 0;
-    const unit = Number.parseInt(String(row.unit), 10) || 0;
+    if (searchKey) {
+      const suburbStr = colSuburbLocality.getOrEmpty(runStart);
+      const cityStr = colTownCity.getOrEmpty(runStart);
+      const taStr = colTerritorialAuthority.getOrEmpty(runStart);
+      const subKey = `${suburbStr}:${cityStr}:${taStr}`.toLowerCase();
 
-    corridor.numbers.push({
-      num,
-      suffix,
-      unit: unit <= 255 ? unit : 0,
-      lon,
-      lat,
-    });
+      let subMeta = suburbMap.get(subKey);
+      if (!subMeta) {
+        subMeta = {
+          id: nextSuburbId++,
+          suburb: suburbStr,
+          city: cityStr,
+          ta: taStr,
+        };
+        suburbMap.set(subKey, subMeta);
+      }
+
+      const typeId = getRoadTypeId(
+        colRoadNameType.getOrEmpty(runStart),
+        colRoadNameSuffix.getOrEmpty(runStart),
+      );
+
+      let road = roadMap.get(searchKey);
+      if (!road) {
+        road = { searchKey, displayName: displayRoadName, corridors: [] };
+        roadMap.set(searchKey, road);
+      } else if (
+        displayRoadName !== road.displayName &&
+        displayRoadName.normalize("NFC") !== displayRoadName.normalize("NFD") &&
+        road.displayName.normalize("NFC") === road.displayName.normalize("NFD")
+      ) {
+        // Prefer macron-bearing official LINZ display spelling when both variants exist
+        road.displayName = displayRoadName;
+      }
+
+      let corridor = road.corridors.find(
+        (c) => c.suburbId === subMeta.id && c.typeId === typeId,
+      );
+      if (!corridor) {
+        corridor = { suburbId: subMeta.id, typeId, count: 0, runs: [] };
+        road.corridors.push(corridor);
+      }
+
+      corridor.runs.push({ start: runStart, end: runEnd });
+      corridor.count += runEnd - runStart;
+    }
+
+    runStart = runEnd;
   }
 
   // Sort strictly by UTF-16 code-unit order on folded ASCII keys to match reader binary search (<)
@@ -245,7 +296,7 @@ export async function packAddresses(
   let totalAddresses = 0;
   for (const r of sortedRoadNames) {
     totalCorridors += r.corridors.length;
-    for (const c of r.corridors) totalAddresses += c.numbers.length;
+    for (const c of r.corridors) totalAddresses += c.count;
   }
 
   console.log(
@@ -310,25 +361,108 @@ export async function packAddresses(
 
     // Process each physical corridor sharing this name
     for (const c of r.corridors) {
-      c.numbers.sort(
-        (a, b) => a.num - b.num || a.suffix - b.suffix || a.unit - b.unit,
-      );
-
+      const count = Math.min(c.count, 65535);
       let sumLon = 0;
       let sumLat = 0;
       let maxNum = 0;
-      const count = Math.min(c.numbers.length, 65535);
+
+      // Fast path (99.9%+ of corridors): single contiguous run already sorted by (num, sfx, unit) in Rust
+      if (c.runs.length === 1) {
+        const start = c.runs[0].start;
+        const end = start + count;
+        for (let idx = start; idx < end; idx++) {
+          sumLon += lonArr[idx];
+          sumLat += latArr[idx];
+          const n = numArr[idx];
+          if (n > maxNum) maxNum = n;
+        }
+
+        const centroidLon = count > 0 ? sumLon / count : 174.0;
+        const centroidLat = count > 0 ? sumLat / count : -41.0;
+
+        // Quantize centroid to uint16 (NZ bbox incl. Chatham Islands: Lon 166-184° wrapped, Lat -48 to -34°)
+        const qLon = Math.max(
+          0,
+          Math.min(65535, Math.round(((centroidLon - 166.0) / 18.0) * 65535)),
+        );
+        const qLat = Math.max(
+          0,
+          Math.min(65535, Math.round(((centroidLat - -48.0) / 14.0) * 65535)),
+        );
+
+        // Compute leaf deltas relative to the decoded quantized centroid to eliminate quantization drift
+        const decodedCentroidLon = 166.0 + (qLon / 65535.0) * 18.0;
+        const decodedCentroidLat = -48.0 + (qLat / 65535.0) * 14.0;
+
+        const leafStartByte = numbersOffset;
+
+        for (let idx = start; idx < end; idx++) {
+          const dx = Math.max(
+            -32768,
+            Math.min(
+              32767,
+              Math.round((lonArr[idx] - decodedCentroidLon) / 0.00001),
+            ),
+          );
+          const dy = Math.max(
+            -32768,
+            Math.min(
+              32767,
+              Math.round((latArr[idx] - decodedCentroidLat) / 0.00001),
+            ),
+          );
+
+          const sfx = colSfx.byteAt(idx);
+          numbersBuf.writeUInt16LE(numArr[idx], numbersOffset + 0);
+          numbersBuf.writeUInt8(sfx < 0 ? 0 : sfx, numbersOffset + 2);
+          numbersBuf.writeUInt8(unitArr[idx], numbersOffset + 3);
+          numbersBuf.writeInt16LE(dx, numbersOffset + 4);
+          numbersBuf.writeInt16LE(dy, numbersOffset + 6);
+          numbersOffset += NUMBER_ENTRY_SIZE;
+        }
+
+        corridorsBuf.writeUInt16LE(c.suburbId, corridorsOffset + 0);
+        corridorsBuf.writeUInt8(c.typeId, corridorsOffset + 2);
+        corridorsBuf.writeUInt8(0, corridorsOffset + 3); // flags
+        corridorsBuf.writeUInt16LE(count, corridorsOffset + 4);
+        corridorsBuf.writeUInt16LE(qLon, corridorsOffset + 6);
+        corridorsBuf.writeUInt16LE(qLat, corridorsOffset + 8);
+        corridorsBuf.writeUInt16LE(maxNum, corridorsOffset + 10);
+        corridorsBuf.writeUInt32LE(leafStartByte, corridorsOffset + 12);
+
+        corridorsOffset += CORRIDOR_ENTRY_SIZE;
+        corridorIndexCounter++;
+        continue;
+      }
+
+      // Rare merge path: multiple UTF-8 spellings folded to the same NFD corridor key
+      const indices = new Uint32Array(c.count);
+      let pos = 0;
+      for (const run of c.runs) {
+        for (let idx = run.start; idx < run.end; idx++) {
+          indices[pos++] = idx;
+        }
+      }
+      indices.sort(
+        (a, b) =>
+          numArr[a] - numArr[b] ||
+          Math.max(0, colSfx.byteAt(a)) - Math.max(0, colSfx.byteAt(b)) ||
+          unitArr[a] - unitArr[b] ||
+          lonArr[a] - lonArr[b] ||
+          latArr[a] - latArr[b],
+      );
 
       for (let i = 0; i < count; i++) {
-        sumLon += c.numbers[i].lon;
-        sumLat += c.numbers[i].lat;
-        if (c.numbers[i].num > maxNum) maxNum = c.numbers[i].num;
+        const idx = indices[i];
+        sumLon += lonArr[idx];
+        sumLat += latArr[idx];
+        const n = numArr[idx];
+        if (n > maxNum) maxNum = n;
       }
 
       const centroidLon = count > 0 ? sumLon / count : 174.0;
       const centroidLat = count > 0 ? sumLat / count : -41.0;
 
-      // Quantize centroid to uint16 (NZ bbox incl. Chatham Islands: Lon 166-184° wrapped, Lat -48 to -34°)
       const qLon = Math.max(
         0,
         Math.min(65535, Math.round(((centroidLon - 166.0) / 18.0) * 65535)),
@@ -338,33 +472,32 @@ export async function packAddresses(
         Math.min(65535, Math.round(((centroidLat - -48.0) / 14.0) * 65535)),
       );
 
-      // Compute leaf deltas relative to the decoded quantized centroid to eliminate quantization drift
       const decodedCentroidLon = 166.0 + (qLon / 65535.0) * 18.0;
       const decodedCentroidLat = -48.0 + (qLat / 65535.0) * 14.0;
 
       const leafStartByte = numbersOffset;
 
-      // Pack 8-byte address structs
       for (let i = 0; i < count; i++) {
-        const item = c.numbers[i];
+        const idx = indices[i];
         const dx = Math.max(
           -32768,
           Math.min(
             32767,
-            Math.round((item.lon - decodedCentroidLon) / 0.00001),
+            Math.round((lonArr[idx] - decodedCentroidLon) / 0.00001),
           ),
         );
         const dy = Math.max(
           -32768,
           Math.min(
             32767,
-            Math.round((item.lat - decodedCentroidLat) / 0.00001),
+            Math.round((latArr[idx] - decodedCentroidLat) / 0.00001),
           ),
         );
 
-        numbersBuf.writeUInt16LE(item.num, numbersOffset + 0);
-        numbersBuf.writeUInt8(item.suffix, numbersOffset + 2);
-        numbersBuf.writeUInt8(item.unit, numbersOffset + 3);
+        const sfx = colSfx.byteAt(idx);
+        numbersBuf.writeUInt16LE(numArr[idx], numbersOffset + 0);
+        numbersBuf.writeUInt8(sfx < 0 ? 0 : sfx, numbersOffset + 2);
+        numbersBuf.writeUInt8(unitArr[idx], numbersOffset + 3);
         numbersBuf.writeInt16LE(dx, numbersOffset + 4);
         numbersBuf.writeInt16LE(dy, numbersOffset + 6);
         numbersOffset += NUMBER_ENTRY_SIZE;

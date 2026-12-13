@@ -23,7 +23,7 @@ Live demo & reference: **https://cosm.kiwi/nz-address/**
 | [`@cosmkiwi/nz-address`](./packages/core)                   | Zero-dependency binary reader, smart NZ query parser, fuzzy/typo fallback, reverse geocoder, and HTTP Range client.      |
 | [`@cosmkiwi/nz-address-svelte`](./packages/svelte)          | Svelte 5 Single Smart Input autocomplete component (`<AddressComplete />`).                                              |
 | [`@cosmkiwi/nz-address-elements`](./packages/web-component) | Zero-dependency vanilla Web Component (`<nz-address-search>`) for React, Vue, Astro, and plain HTML.                     |
-| [`@cosmkiwi/nz-address-pack`](./packages/packer)            | Bun + Polars ETL CLI that packs the LINZ NZ Addresses CSV into the 5 static binary files.                                |
+| [`@cosmkiwi/nz-address-pack`](./packages/packer)            | Bun-only ETL CLI powered by [`@cosmkiwi/bun-polars`](https://github.com/CosmKiwi/bun-polars) (Rust Polars 2.x via `bun:ffi`) that packs the LINZ NZ Addresses CSV into the 5 static binary files. |
 | [`@cosmkiwi/nz-address-worker`](./packages/worker)          | Cloudflare Worker serving the R2 Range mirror, Edge REST API (`/api/search`, `/api/reverse`), and MCP endpoint (`/mcp`). |
 
 ---
