@@ -1,6 +1,6 @@
 {
   "name": "@cosmkiwi/nz-address",
-  "version": "0.1.4",
+  "version": "0.2.0",
   "description": "Sub-millisecond, zero-API-key New Zealand address lookup, geocoding, and reverse geocoding engine using static binary range requests",
   "type": "module",
   "main": "./dist/index.js",

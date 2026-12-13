@@ -8,6 +8,7 @@
   ],
   "scripts": {
     "build": "bun run --filter '*' build",
+    "bump": "bun run scripts/bump_version.ts",
     "test": "bun test",
     "typecheck": "bun run --filter '*' typecheck",
     "pack:addresses": "bun run --filter @cosmkiwi/nz-address-pack pack",

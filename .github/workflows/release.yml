@@ -55,7 +55,7 @@ jobs:
           ./node_modules/.bin/tsc --noEmit
           bun test
 
-      - name: Resolve version & validate workspace alignment
+      - name: Resolve release version from tag or input
         id: meta
         shell: bash
         run: |
@@ -73,14 +73,10 @@ jobs:
             DRY_RUN="${{ inputs.dry_run }}"
           fi
 
-          # Verify all 4 publishable packages match VER
-          for pkg in core svelte web-component packer; do
-            PKG_VER="$(bun -e "console.log(JSON.parse(await Bun.file('packages/${pkg}/package.json').text()).version)")"
-            if [[ "${PKG_VER}" != "${VER}" ]]; then
-              echo "::error::Version mismatch in packages/${pkg}/package.json: expected ${VER}, got ${PKG_VER}"
-              exit 1
-            fi
-          done
+          if [[ ! "${VER}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid semver release version: ${VER}"
+            exit 1
+          fi
 
           if [[ "${VER}" == *-* ]]; then
             DIST_TAG="next"
@@ -93,7 +89,7 @@ jobs:
           echo "dry_run=${DRY_RUN}" >> "$GITHUB_OUTPUT"
           echo "Resolved release: v${VER} (dist-tag: @${DIST_TAG}, dry_run: ${DRY_RUN})"
 
-      - name: Pack & publish packages in dependency order
+      - name: Stamp version & publish packages in dependency order
         shell: bash
         run: |
           set -euo pipefail
@@ -101,6 +97,22 @@ jobs:
           VER="${{ steps.meta.outputs.version }}"
           DIST_TAG="${{ steps.meta.outputs.dist_tag }}"
           DRY_RUN="${{ steps.meta.outputs.dry_run }}"
+
+          # Stamp release tag version & resolve workspace:^ -> ^VER in ephemeral runner checkout
+          VER="${VER}" bun -e '
+            import fs from "node:fs";
+            const ver = process.env.VER!;
+            for (const dir of ["packages/core", "packages/svelte", "packages/web-component", "packages/packer"]) {
+              const p = `${dir}/package.json`;
+              const pkg = JSON.parse(fs.readFileSync(p, "utf8"));
+              pkg.version = ver;
+              if (pkg.dependencies?.["@cosmkiwi/nz-address"]?.startsWith("workspace:")) {
+                pkg.dependencies["@cosmkiwi/nz-address"] = `^${ver}`;
+              }
+              fs.writeFileSync(p, JSON.stringify(pkg, null, 2) + "\n", "utf8");
+              console.log(`Stamped ${p} -> ${ver}`);
+            }
+          '
 
           PACK_DIR="$(mktemp -d)"
           trap 'rm -rf "$PACK_DIR"' EXIT
@@ -126,9 +138,14 @@ jobs:
               exit 1
             fi
 
-            # Guard: ensure bun pm pack resolved all workspace:^ specs
-            if tar -xOf "${TGZ}" package/package.json | grep -q '"workspace:'; then
+            # Guard: ensure no unresolved workspace: protocol and exact version in tarball
+            PACKED_PKG="$(tar -xOf "${TGZ}" package/package.json)"
+            if echo "${PACKED_PKG}" | grep -q '"workspace:'; then
               echo "::error::Unresolved workspace: protocol found in ${TGZ}"
+              exit 1
+            fi
+            if ! echo "${PACKED_PKG}" | grep -q "\"version\": \"${VER}\""; then
+              echo "::error::Expected version ${VER} in ${TGZ}"
               exit 1
             fi
 
