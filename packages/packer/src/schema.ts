@@ -51,6 +51,7 @@ export const GEOCODE_TYPE_MAP: Record<number, string> = {
   27: "UNK", // Unknown
   28: "STL", // Street Locality
   29: "LOC", // Locality
+  30: "BCM", // Building Centroid Manual
 };
 
 export const GEOCODE_CODE_BY_NAME: Record<string, number> = Object.fromEntries(

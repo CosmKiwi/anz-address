@@ -251,8 +251,30 @@ export class NZAddressSearch {
     };
   }
 
+  private isWithinDatasetBounds(lat: number, lon: number): boolean {
+    const m = this.manifestData;
+    if (
+      m &&
+      typeof m.lon_min === "number" &&
+      typeof m.lon_span === "number" &&
+      typeof m.lat_min === "number" &&
+      typeof m.lat_span === "number"
+    ) {
+      const normLon =
+        m.lon_min + m.lon_span > 180 && lon < 0 ? lon + 360 : lon;
+      const pad = 0.5;
+      return (
+        lat >= m.lat_min - pad &&
+        lat <= m.lat_min + m.lat_span + pad &&
+        normLon >= m.lon_min - pad &&
+        normLon <= m.lon_min + m.lon_span + pad
+      );
+    }
+    return isWithinNzBbox(lat, lon);
+  }
+
   /**
-   * Reverse geocode a WGS84 (lat, lon) coordinate to the nearest NZ LINZ address(es).
+   * Reverse geocode a WGS84 (lat, lon) coordinate to the nearest address(es).
    * Scans corridor centroids locally (~1 ms), Range-fetches the nearest corridors,
    * and ranks exact leaf coordinates by Haversine distance in metres.
    */
@@ -267,7 +289,9 @@ export class NZAddressSearch {
       );
     }
 
-    if (!isWithinNzBbox(lat, lon)) {
+    await this.init();
+
+    if (!this.isWithinDatasetBounds(lat, lon)) {
       return {
         lat,
         lon,
@@ -282,7 +306,6 @@ export class NZAddressSearch {
       };
     }
 
-    await this.init();
     const maxResults = options.maxResults ?? 5;
     const probeCorridors = options.probeCorridors ?? 5;
     const maxDistanceMeters = options.maxDistanceMeters ?? 5000;

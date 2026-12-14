@@ -91,3 +91,4 @@ Enrich `nz-addresses.parquet` (and `v4.0` `geocodeMeta`) using pre-staged EPSG:4
    - Evaluate `@cosmkiwi/edge-spatial-wasm` in the Worker if polygon/boundary lookup tools are added to the Edge REST API or MCP endpoint.
 4. **Demo UI & Component Polish:**
    - Visual redesign of `https://cosm.kiwi/nz-address/` and switch the Tier 2 card from raw `<input>` to `<nz-address-search mode="edge">` so both tiers showcase the Web Component directly.
+   - Support an optional `fetch` option on `NZAddressOptions` so tests and custom storage backends (local fs, R2, S3) can inject a Range reader without overriding `globalThis.fetch`.

@@ -1,4 +1,9 @@
 import path from "node:path";
+import {
+  exportGnafAuParquet,
+  ingestGnafAu,
+  resolveGnafDirs,
+} from "./ingest-gnaf-au.js";
 import { exportLinzNzParquet, ingestLinzNzCsv } from "./ingest-linz-nz.js";
 import {
   AU_PROFILE,
@@ -21,6 +26,12 @@ export {
   type CountryCode,
   type CountryProfile,
 } from "./schema.js";
+export {
+  exportGnafAuParquet,
+  ingestGnafAu,
+  resolveGnafDirs,
+  type GnafDirs,
+} from "./ingest-gnaf-au.js";
 export { exportLinzNzParquet, ingestLinzNzCsv } from "./ingest-linz-nz.js";
 export { writeBinaryIndex, type WriteIndexOptions } from "./write-index.js";
 
@@ -40,28 +51,35 @@ export async function packAddresses(
   options: PackOptions = {},
 ) {
   console.time("⏱️  Total Normalized Build Time");
-  const country = options.country || "NZ";
+  const country = (options.country || "NZ").toUpperCase() as CountryCode;
   console.log(`Reading ${country} address data from: ${csvPath}`);
 
-  if (country !== "NZ") {
-    throw new Error(
-      `Country ingestion adapter "${country}" is not implemented yet (AU G-NAF adapter scheduled for Phase 3).`,
-    );
+  if (country !== "NZ" && country !== "AU") {
+    throw new Error(`Unsupported country ingestion adapter: "${country}"`);
   }
 
   let parquetMeta: { file: string; bytes: number; sha256: string } | undefined;
   if (options.parquetOut) {
     const pqPath = path.resolve(options.parquetOut);
     console.log(`Writing Zstd Parquet export to: ${pqPath}`);
-    parquetMeta = exportLinzNzParquet(csvPath, pqPath);
+    parquetMeta =
+      country === "AU"
+        ? exportGnafAuParquet(csvPath, pqPath)
+        : exportLinzNzParquet(csvPath, pqPath);
   }
 
-  const { columns } = ingestLinzNzCsv(csvPath);
-  writeBinaryIndex(columns, outDir, NZ_PROFILE, {
-    dataVersion: options.dataVersion,
-    artifactPrefix: options.artifactPrefix,
-    parquetMeta,
-  });
+  const { columns } =
+    country === "AU" ? ingestGnafAu(csvPath) : ingestLinzNzCsv(csvPath);
+  writeBinaryIndex(
+    columns,
+    outDir,
+    country === "AU" ? AU_PROFILE : NZ_PROFILE,
+    {
+      dataVersion: options.dataVersion,
+      artifactPrefix: options.artifactPrefix,
+      parquetMeta,
+    },
+  );
 
   console.timeEnd("⏱️  Total Normalized Build Time");
 }
