@@ -7,11 +7,12 @@ const program = new Command();
 
 program
   .name("nz-address-pack")
-  .description("Pack LINZ NZ Addresses CSV into static binary range-request index")
+  .description("Pack LINZ NZ Addresses CSV into static v4.0 binary range-request index (+ optional Zstd Parquet)")
   .option("-i, --input <path>", "Path to LINZ nz-addresses.csv", "./data/nz-addresses.csv")
   .option("-o, --out <dir>", "Output directory for binary artifacts", "./search_index")
-  .option("--data-version <tag>", "Dataset version tag (e.g. 2026-10-LINZ)")
+  .option("--data-version <tag>", "Dataset version tag (e.g. 2026-12-LINZ)")
   .option("--artifact-prefix <prefix>", "Immutable artifact subpath written to manifest.json")
+  .option("--parquet-out <path>", "Optional output path for clean Zstd Parquet export (e.g. ./search_index/nz-addresses.parquet)")
   .action(async (opts) => {
     const inputPath = path.resolve(opts.input);
     const outDir = path.resolve(opts.out);
@@ -20,6 +21,7 @@ program
     await packAddresses(inputPath, outDir, {
       dataVersion: opts.dataVersion,
       artifactPrefix: opts.artifactPrefix,
+      parquetOut: opts.parquetOut,
     });
   });
 

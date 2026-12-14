@@ -28,12 +28,14 @@ const INDEX_DIR = path.resolve("./search_index");
 
 function createMockBucket(options: {
   manifestOverride?: () => Promise<Record<string, unknown>>;
+  missingKeys?: Set<string>;
   onGet?: (key: string) => void;
   onHead?: (key: string) => void;
 } = {}) {
   return {
     async head(key: string) {
       options.onHead?.(key);
+      if (options.missingKeys?.has(key)) return null;
       const name = key.split("/").pop()!;
       try {
         const st = await fs.stat(path.join(INDEX_DIR, name));
@@ -44,6 +46,7 @@ function createMockBucket(options: {
     },
     async get(key: string, opts?: { range?: { offset?: number; length?: number } }) {
       options.onGet?.(key);
+      if (options.missingKeys?.has(key)) return null;
       const name = key.split("/").pop()!;
       if (name === "manifest.json" && options.manifestOverride) {
         const m = await options.manifestOverride();
@@ -368,6 +371,79 @@ const baseManifest = JSON.parse(
   assert(rBig.status === 413, `Oversized MCP body must return 413, got ${rBig.status}`);
 
   console.log("✅ 6. Reverse geocode validation, offshore 0-read exit, Range & MCP size safety: PASS");
+}
+
+// --- 7. Atomic /data/nz-addresses.parquet routing, Range 206, old immutable prefix, and 404 on missing ---
+{
+  resetIsolateCache();
+  const accessedKeys: string[] = [];
+  const bucket = createMockBucket({
+    manifestOverride: async () => ({
+      ...baseManifest,
+      artifact_prefix: "2026-12-LINZ-2",
+    }),
+    onGet: (k) => accessedKeys.push(`GET:${k}`),
+    onHead: (k) => accessedKeys.push(`HEAD:${k}`),
+  });
+  const env = { ADDRESS_BUCKET: bucket, BASE_PATH: "/nz-address", R2_PREFIX: "v1" };
+
+  // 7a. Range request to /data/nz-addresses.parquet resolves through active manifest artifact_prefix
+  const rPq = await worker.fetch(
+    new Request("https://cosm.kiwi/nz-address/data/nz-addresses.parquet", {
+      headers: { Range: "bytes=0-3" },
+    }),
+    env,
+  );
+  assert(rPq.status === 206, `Expected 206 for Parquet Range, got ${rPq.status}`);
+  assert(
+    rPq.headers.get("content-type") === "application/vnd.apache.parquet",
+    `Unexpected Parquet Content-Type: ${rPq.headers.get("content-type")}`,
+  );
+  assert(rPq.headers.get("accept-ranges") === "bytes", "Parquet must expose Accept-Ranges: bytes");
+  assert(
+    rPq.headers.get("access-control-expose-headers")?.includes("Content-Range"),
+    "Parquet CORS must expose Content-Range",
+  );
+  const magic = new TextDecoder().decode(await rPq.arrayBuffer());
+  assert(magic === "PAR1", `Expected Parquet magic header PAR1, got "${magic}"`);
+  assert(
+    accessedKeys.includes("GET:v1/2026-12-LINZ-2/nz-addresses.parquet"),
+    "Latest Parquet alias must resolve through manifest artifact_prefix",
+  );
+  assert(
+    !accessedKeys.includes("GET:v1/nz-addresses.parquet"),
+    "Must never read unversioned root v1/nz-addresses.parquet",
+  );
+
+  // 7b. Previous immutable prefix remains directly accessible with immutable Cache-Control
+  const rOld = await worker.fetch(
+    new Request("https://cosm.kiwi/nz-address/data/2026-11-LINZ-1/nz-addresses.parquet", {
+      method: "HEAD",
+    }),
+    env,
+  );
+  assert(rOld.status === 200, `Expected 200 for old immutable prefix HEAD, got ${rOld.status}`);
+  assert(
+    rOld.headers.get("cache-control")?.includes("immutable"),
+    "Old immutable prefix must keep immutable Cache-Control",
+  );
+
+  // 7c. Missing Parquet in active snapshot -> clean 404 (no fallback to stale root object)
+  resetIsolateCache();
+  const missingBucket = createMockBucket({
+    manifestOverride: async () => ({
+      ...baseManifest,
+      artifact_prefix: "2026-12-LINZ-3",
+    }),
+    missingKeys: new Set(["v1/2026-12-LINZ-3/nz-addresses.parquet"]),
+  });
+  const rMissing = await worker.fetch(
+    new Request("https://cosm.kiwi/nz-address/data/nz-addresses.parquet"),
+    { ADDRESS_BUCKET: missingBucket, BASE_PATH: "/nz-address", R2_PREFIX: "v1" },
+  );
+  assert(rMissing.status === 404, `Missing active Parquet must return 404, got ${rMissing.status}`);
+
+  console.log("✅ 7. Atomic Parquet routing, Range 206 (PAR1), old prefix access & missing-404: PASS");
 }
 
 console.log("\n🎉 All production-hardening regression tests passed.");

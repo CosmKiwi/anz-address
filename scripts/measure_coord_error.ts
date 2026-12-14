@@ -64,7 +64,7 @@ const cols = (() => {
       lon,
       lat,
       CAST(CASE WHEN raw_num >= 0 AND raw_num <= 65535 THEN raw_num ELSE 0 END AS USMALLINT) AS num,
-      CAST(CASE WHEN raw_unit >= 0 AND raw_unit <= 255 THEN raw_unit ELSE 0 END AS UTINYINT) AS unit,
+      CAST(CASE WHEN raw_unit >= 0 AND raw_unit <= 65535 THEN raw_unit ELSE 0 END AS USMALLINT) AS unit,
       sfx
     FROM parsed
     WHERE road_name != '' AND lon IS NOT NULL AND lat IS NOT NULL
@@ -84,7 +84,7 @@ const colSfx = cols.sfx as StringView;
 const lonArr = (cols.lon as TypedArrayResult).data as Float64Array;
 const latArr = (cols.lat as TypedArrayResult).data as Float64Array;
 const numArr = (cols.num as TypedArrayResult).data as Uint16Array;
-const unitArr = (cols.unit as TypedArrayResult).data as Uint8Array;
+const unitArr = (cols.unit as TypedArrayResult).data as Uint16Array;
 const rowCount = lonArr.length;
 
 // Group CSV rows identically to pack.ts so we can align 1:1 with unpacked search_index leaves
@@ -176,12 +176,22 @@ let gt5m = 0;
 const worst: Array<{ err: number; road: string; suburb: string; label: string }> =
   [];
 
+const roadStride = manifest.road_name_entry_bytes as number;
+const numStride = manifest.number_entry_bytes as number;
+const isV4 = String(manifest.version).startsWith("4.");
+
 for (let r = 0; r < manifest.road_names_count; r++) {
-  const rOff = r * 10;
+  const rOff = r * roadStride;
   const nameOff = roadView.getUint32(rOff, true);
   const nameLen = roadView.getUint8(rOff + 4);
-  const corrCount = roadView.getUint8(rOff + 5);
-  const corrStart = roadView.getUint32(rOff + 6, true);
+  const corrCount =
+    roadStride === 12
+      ? roadView.getUint16(rOff + 6, true)
+      : roadView.getUint8(rOff + 5);
+  const corrStart =
+    roadStride === 12
+      ? roadView.getUint32(rOff + 8, true)
+      : roadView.getUint32(rOff + 6, true);
   const roadName = decoder.decode(
     stringsRaw.subarray(nameOff, nameOff + nameLen),
   );
@@ -190,7 +200,9 @@ for (let r = 0; r < manifest.road_names_count; r++) {
   for (let c = 0; c < corrCount; c++) {
     const cOff = (corrStart + c) * 16;
     const suburbId = corrView.getUint16(cOff + 0, true);
-    const typeId = corrView.getUint8(cOff + 2);
+    const typeId = isV4
+      ? corrView.getUint16(cOff + 2, true)
+      : corrView.getUint8(cOff + 2);
     const leafCount = corrView.getUint16(cOff + 4, true);
     const qLon = corrView.getUint16(cOff + 6, true);
     const qLat = corrView.getUint16(cOff + 8, true);
@@ -222,12 +234,17 @@ for (let r = 0; r < manifest.road_names_count; r++) {
     const rawCentroidLon = lonMin + (qLon / 65535.0) * lonSpan;
     const centroidLon = rawCentroidLon > 180 ? rawCentroidLon - 360 : rawCentroidLon;
     const centroidLat = latMin + (qLat / 65535.0) * latSpan;
-    const slice = numbersRaw.subarray(leafOffset, leafOffset + leafCount * 8);
-    const leaves = BinaryIndexReader.unpackLeaves(slice, {
-      centroidLon,
-      centroidLat,
-      leafCount,
-    });
+    const slice = numbersRaw.subarray(leafOffset, leafOffset + leafCount * numStride);
+    const leaves = BinaryIndexReader.unpackLeaves(
+      slice,
+      {
+        centroidLon,
+        centroidLat,
+        leafCount,
+      },
+      numStride,
+      manifest.geocode_type_map,
+    );
 
     for (let i = 0; i < leafCount; i++) {
       const err = haversineMeters(
@@ -269,9 +286,9 @@ console.log(`  - p95          : ${pct(0.95).toFixed(3)} m`);
 console.log(`  - p99          : ${pct(0.99).toFixed(3)} m`);
 console.log(`  - p99.9        : ${pct(0.999).toFixed(3)} m`);
 console.log(`  - max          : ${used[used.length - 1].toFixed(3)} m`);
-console.log(`\n  - < 1 m        : ${((lt1m / compared) * 100).toFixed(3)}% (${lt1m.toLocaleString()})`);
-console.log(`  - < 2 m        : ${((lt2m / compared) * 100).toFixed(3)}% (${lt2m.toLocaleString()})`);
-console.log(`  - < 5 m        : ${((lt5m / compared) * 100).toFixed(3)}% (${lt5m.toLocaleString()})`);
+console.log(`\n  - < 1 m        : ${((lt1m / compared) * 100).toFixed(4)}% (${lt1m.toLocaleString()})`);
+console.log(`  - < 2 m        : ${((lt2m / compared) * 100).toFixed(4)}% (${lt2m.toLocaleString()})`);
+console.log(`  - < 5 m        : ${((lt5m / compared) * 100).toFixed(4)}% (${lt5m.toLocaleString()})`);
 console.log(`  - >= 5 m       : ${((gt5m / compared) * 100).toFixed(4)}% (${gt5m.toLocaleString()})`);
 
 if (worst.length > 0) {

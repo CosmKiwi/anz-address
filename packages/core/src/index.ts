@@ -25,6 +25,7 @@ export type {
   CorridorResult,
   LeafMatchResult,
   LoadNumbersResult,
+  LocalityFormat,
   MatchType,
   NZAddressOptions,
   NumberMatchType,

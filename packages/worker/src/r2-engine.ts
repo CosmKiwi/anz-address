@@ -162,9 +162,11 @@ export async function readCorridorLeavesFromR2(
   bucket: R2Bucket,
   prefix: string,
   corridor: CorridorResult,
+  reader?: BinaryIndexReader,
 ): Promise<{ leaves: AddressLeaf[]; byteLength: number; durationMs: number }> {
   const t0 = performance.now();
-  const byteLength = corridor.leafCount * 8;
+  const entryBytes = reader?.numberEntryBytes ?? 8;
+  const byteLength = corridor.leafCount * entryBytes;
   if (byteLength === 0) {
     return { leaves: [], byteLength: 0, durationMs: 0 };
   }
@@ -184,7 +186,9 @@ export async function readCorridorLeavesFromR2(
       `Truncated R2 range read for "${key}": expected ${byteLength} bytes, got ${buf.byteLength}`,
     );
   }
-  const leaves = BinaryIndexReader.unpackLeaves(buf, corridor);
+  const leaves = reader
+    ? reader.unpackLeaves(buf, corridor)
+    : BinaryIndexReader.unpackLeaves(buf, corridor);
   return {
     leaves,
     byteLength: buf.byteLength,
@@ -239,6 +243,7 @@ export async function edgeSearch(
           bucket,
           state.artifactPrefix,
           corridor,
+          state.reader,
         ),
       })),
     );
@@ -380,6 +385,7 @@ export async function edgeReverseGeocode(
         bucket,
         state.artifactPrefix,
         corridor,
+        state.reader,
       ),
     })),
   );

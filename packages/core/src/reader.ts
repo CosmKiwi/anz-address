@@ -7,11 +7,16 @@ import {
 import type {
   AddressLeaf,
   CorridorResult,
+  LocalityFormat,
   MatchType,
   SearchCorridorsOptions,
 } from "./types.js";
 
-const SUPPORTED_MANIFEST_VERSIONS = new Set(["3.0", "3.1", "3.2"]);
+const SUPPORTED_MANIFEST_VERSIONS = new Set(["3.0", "3.1", "3.2", "4.0"]);
+
+function formatPostcode(code: number): string | undefined {
+  return code > 0 && code <= 9999 ? String(code).padStart(4, "0") : undefined;
+}
 
 /**
  * Validates manifest schema version, required counts, entry sizes, and optional artifact_prefix.
@@ -37,11 +42,12 @@ export function validateManifest(manifest: any): void {
       throw new Error(`Invalid manifest field "${field}": ${String(val)}`);
     }
   }
-  if (
-    manifest.road_name_entry_bytes !== 10 ||
-    manifest.corridor_entry_bytes !== 16 ||
-    manifest.number_entry_bytes !== 8
-  ) {
+  const validRoadSize =
+    manifest.road_name_entry_bytes === 10 ||
+    manifest.road_name_entry_bytes === 12;
+  const validNumSize =
+    manifest.number_entry_bytes === 8 || manifest.number_entry_bytes === 12;
+  if (!validRoadSize || manifest.corridor_entry_bytes !== 16 || !validNumSize) {
     throw new Error(
       `Unexpected manifest entry sizes: road=${manifest.road_name_entry_bytes}, corridor=${manifest.corridor_entry_bytes}, number=${manifest.number_entry_bytes}`,
     );
@@ -71,9 +77,10 @@ export function validateBinaryBuffers(
   },
 ): void {
   validateManifest(manifest);
-  if (buffers.roadNames.byteLength !== manifest.road_names_count * 10) {
+  const roadStride = manifest.road_name_entry_bytes as number;
+  if (buffers.roadNames.byteLength !== manifest.road_names_count * roadStride) {
     throw new Error(
-      `road_names.bin size mismatch: got ${buffers.roadNames.byteLength} bytes, expected ${manifest.road_names_count * 10}`,
+      `road_names.bin size mismatch: got ${buffers.roadNames.byteLength} bytes, expected ${manifest.road_names_count * roadStride}`,
     );
   }
   if (buffers.corridors.byteLength !== manifest.corridors_count * 16) {
@@ -104,6 +111,12 @@ export class BinaryIndexReader {
   private suburbsBuf: DataView;
   private stringsBuf: Uint8Array;
   private manifest: any;
+  readonly roadEntryBytes: number;
+  readonly numberEntryBytes: number;
+  readonly isV4: boolean;
+  readonly country: string;
+  readonly localityFormat: LocalityFormat;
+  readonly geocodeTypeMap: Record<number, string>;
   private roadNameCount: number;
   private lonMin: number;
   private lonSpan: number;
@@ -125,7 +138,16 @@ export class BinaryIndexReader {
     this.suburbsBuf = new DataView(suburbs);
     this.stringsBuf = new Uint8Array(strings);
     this.manifest = manifest;
-    this.roadNameCount = roadNames.byteLength / 10;
+    this.roadEntryBytes = manifest.road_name_entry_bytes;
+    this.numberEntryBytes = manifest.number_entry_bytes;
+    this.isV4 = String(manifest.version).startsWith("4.");
+    this.country = typeof manifest.country === "string" ? manifest.country : "NZ";
+    this.localityFormat =
+      manifest.locality_format === "suburb_state_postcode"
+        ? "suburb_state_postcode"
+        : "suburb_city";
+    this.geocodeTypeMap = manifest.geocode_type_map || {};
+    this.roadNameCount = roadNames.byteLength / this.roadEntryBytes;
     this.lonMin = typeof manifest.lon_min === "number" ? manifest.lon_min : 166.0;
     this.lonSpan = typeof manifest.lon_span === "number" ? manifest.lon_span : 13.0;
     this.latMin = typeof manifest.lat_min === "number" ? manifest.lat_min : -48.0;
@@ -139,20 +161,37 @@ export class BinaryIndexReader {
   }
 
   private getSuburb(id: number) {
-    if (id === 0) return { suburb: "New Zealand", cityOrTa: "" };
+    if (id === 0) {
+      return {
+        suburb: this.country === "AU" ? "Australia" : "New Zealand",
+        cityOrTa: "",
+        primaryPostcode: undefined as string | undefined,
+      };
+    }
     const offset = (id - 1) * 16;
+    const primaryPostcodeNum = this.suburbsBuf.getUint16(offset + 2, true);
     const suburb = this.readString(this.suburbsBuf.getUint32(offset + 4, true));
     const city = this.readString(this.suburbsBuf.getUint32(offset + 8, true));
     const ta = this.readString(this.suburbsBuf.getUint32(offset + 12, true));
-    return { suburb, cityOrTa: city || ta };
+    return {
+      suburb,
+      cityOrTa: city || ta,
+      primaryPostcode: formatPostcode(primaryPostcodeNum),
+    };
   }
 
   private getRoadName(index: number) {
-    const offset = index * 10;
+    const offset = index * this.roadEntryBytes;
     const nameOff = this.roadNamesBuf.getUint32(offset + 0, true);
     const nameLen = this.roadNamesBuf.getUint8(offset + 4);
-    const corridorCount = this.roadNamesBuf.getUint8(offset + 5);
-    const corridorStartIndex = this.roadNamesBuf.getUint32(offset + 6, true);
+    const corridorCount =
+      this.roadEntryBytes === 12
+        ? this.roadNamesBuf.getUint16(offset + 6, true)
+        : this.roadNamesBuf.getUint8(offset + 5);
+    const corridorStartIndex =
+      this.roadEntryBytes === 12
+        ? this.roadNamesBuf.getUint32(offset + 8, true)
+        : this.roadNamesBuf.getUint32(offset + 6, true);
     const name = this.decoder.decode(
       this.stringsBuf.subarray(nameOff, nameOff + nameLen),
     );
@@ -168,7 +207,7 @@ export class BinaryIndexReader {
     if (!this.foldedRoadNamesCache) {
       const names = new Array<string>(this.roadNameCount);
       for (let i = 0; i < this.roadNameCount; i++) {
-        const offset = i * 10;
+        const offset = i * this.roadEntryBytes;
         const nameOff = this.roadNamesBuf.getUint32(offset + 0, true);
         const nameLen = this.roadNamesBuf.getUint8(offset + 4);
         names[i] = foldText(
@@ -188,7 +227,9 @@ export class BinaryIndexReader {
   ): CorridorResult {
     const cOffset = corridorIndex * 16;
     const suburbId = this.corridorsBuf.getUint16(cOffset + 0, true);
-    const typeId = this.corridorsBuf.getUint8(cOffset + 2);
+    const typeId = this.isV4
+      ? this.corridorsBuf.getUint16(cOffset + 2, true)
+      : this.corridorsBuf.getUint8(cOffset + 2);
     const leafCount = this.corridorsBuf.getUint16(cOffset + 4, true);
     const qLon = this.corridorsBuf.getUint16(cOffset + 6, true);
     const qLat = this.corridorsBuf.getUint16(cOffset + 8, true);
@@ -207,6 +248,9 @@ export class BinaryIndexReader {
       roadType,
       suburb: meta.suburb,
       cityOrTa: meta.cityOrTa,
+      ...(meta.primaryPostcode ? { primaryPostcode: meta.primaryPostcode } : {}),
+      country: this.country,
+      localityFormat: this.localityFormat,
       leafCount,
       leafOffset,
       maxNum,
@@ -262,7 +306,7 @@ export class BinaryIndexReader {
 
         if (normalizedExtra.length > 0) {
           const haystack = foldText(
-            `${corridor.roadName} ${corridor.roadType} ${corridor.suburb} ${corridor.cityOrTa}`,
+            `${corridor.roadName} ${corridor.roadType} ${corridor.suburb} ${corridor.cityOrTa} ${corridor.primaryPostcode || ""}`,
           );
           const allMatch = normalizedExtra.every(
             (tok) =>
@@ -487,9 +531,15 @@ export class BinaryIndexReader {
     let worstDistSq = Infinity;
 
     for (let r = 0; r < this.roadNameCount; r++) {
-      const rOff = r * 10;
-      const corridorCount = this.roadNamesBuf.getUint8(rOff + 5);
-      const corridorStartIndex = this.roadNamesBuf.getUint32(rOff + 6, true);
+      const rOff = r * this.roadEntryBytes;
+      const corridorCount =
+        this.roadEntryBytes === 12
+          ? this.roadNamesBuf.getUint16(rOff + 6, true)
+          : this.roadNamesBuf.getUint8(rOff + 5);
+      const corridorStartIndex =
+        this.roadEntryBytes === 12
+          ? this.roadNamesBuf.getUint32(rOff + 8, true)
+          : this.roadNamesBuf.getUint32(rOff + 6, true);
 
       for (let c = 0; c < corridorCount; c++) {
         const corridorIndex = corridorStartIndex + c;
@@ -521,9 +571,23 @@ export class BinaryIndexReader {
     });
   }
 
+  unpackLeaves(
+    buffer: ArrayBuffer | Uint8Array,
+    corridor: { centroidLon: number; centroidLat: number; leafCount: number },
+  ): AddressLeaf[] {
+    return BinaryIndexReader.unpackLeaves(
+      buffer,
+      corridor,
+      this.numberEntryBytes,
+      this.geocodeTypeMap,
+    );
+  }
+
   static unpackLeaves(
     buffer: ArrayBuffer | Uint8Array,
     corridor: { centroidLon: number; centroidLat: number; leafCount: number },
+    entryBytes = 8,
+    geocodeTypeMap?: Record<number, string>,
   ): AddressLeaf[] {
     const view =
       buffer instanceof DataView
@@ -536,12 +600,30 @@ export class BinaryIndexReader {
     const count = corridor.leafCount;
 
     for (let i = 0; i < count; i++) {
-      const off = i * 8;
-      const num = view.getUint16(off + 0, true);
-      const suffixCode = view.getUint8(off + 2);
-      const unit = view.getUint8(off + 3);
-      const dx = view.getInt16(off + 4, true);
-      const dy = view.getInt16(off + 6, true);
+      const off = i * entryBytes;
+      let num: number;
+      let unit: number;
+      let suffixCode: number;
+      let postcodeNum = 0;
+      let geocodeMeta = 0;
+      let dx: number;
+      let dy: number;
+
+      if (entryBytes === 12) {
+        num = view.getUint16(off + 0, true);
+        unit = view.getUint16(off + 2, true);
+        postcodeNum = view.getUint16(off + 4, true);
+        suffixCode = view.getUint8(off + 6);
+        geocodeMeta = view.getUint8(off + 7);
+        dx = view.getInt16(off + 8, true);
+        dy = view.getInt16(off + 10, true);
+      } else {
+        num = view.getUint16(off + 0, true);
+        suffixCode = view.getUint8(off + 2);
+        unit = view.getUint8(off + 3);
+        dx = view.getInt16(off + 4, true);
+        dy = view.getInt16(off + 6, true);
+      }
 
       const suffix = suffixCode > 0 ? String.fromCharCode(suffixCode) : "";
       const label = `${unit > 0 ? unit + "/" : ""}${num}${suffix}`;
@@ -549,11 +631,22 @@ export class BinaryIndexReader {
       const rawLon = corridor.centroidLon + dx * 0.00001;
       const wrappedLon = rawLon > 180 ? rawLon - 360 : rawLon < -180 ? rawLon + 360 : rawLon;
 
+      const postcode = formatPostcode(postcodeNum);
+      const geocodeTypeCode = geocodeMeta & 0x1f;
+      const geocodeReliability = (geocodeMeta >> 5) & 0x07;
+      const geocodeType =
+        geocodeTypeCode > 0
+          ? geocodeTypeMap?.[geocodeTypeCode] || String(geocodeTypeCode)
+          : undefined;
+
       leaves.push({
         label,
         unit,
         num,
         suffix,
+        ...(postcode ? { postcode } : {}),
+        ...(geocodeType ? { geocodeType } : {}),
+        ...(geocodeReliability > 0 ? { geocodeReliability } : {}),
         lon: Number(wrappedLon.toFixed(6)),
         lat: Number((corridor.centroidLat + dy * 0.00001).toFixed(6)),
       });

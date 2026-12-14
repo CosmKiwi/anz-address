@@ -386,14 +386,24 @@ export function formatCorridorStreet(corridor: CorridorResult): string {
     : corridor.roadName;
 }
 
-export function formatCorridorLocality(corridor: CorridorResult): string {
-  if (corridor.suburb && corridor.cityOrTa) {
+export function formatCorridorLocality(
+  corridor: CorridorResult,
+  postcodeOverride?: string,
+): string {
+  const postcode = postcodeOverride ?? corridor.primaryPostcode;
+  let base = "";
+  if (corridor.localityFormat === "suburb_state_postcode") {
+    base = [corridor.suburb, corridor.cityOrTa].filter(Boolean).join(" ");
+  } else if (corridor.suburb && corridor.cityOrTa) {
     if (corridor.suburb.toLowerCase() === corridor.cityOrTa.toLowerCase()) {
-      return corridor.suburb;
+      base = corridor.suburb;
+    } else {
+      base = `${corridor.suburb}, ${corridor.cityOrTa}`;
     }
-    return `${corridor.suburb}, ${corridor.cityOrTa}`;
+  } else {
+    base = corridor.suburb || corridor.cityOrTa || "";
   }
-  return corridor.suburb || corridor.cityOrTa || "";
+  return postcode ? (base ? `${base} ${postcode}` : postcode) : base;
 }
 
 export function resolveAddress(
@@ -402,7 +412,8 @@ export function resolveAddress(
 ): ResolvedAddress {
   const street = formatCorridorStreet(corridor);
   const streetAddress = `${leaf.label} ${street}`.trim();
-  const locality = formatCorridorLocality(corridor);
+  const postcode = leaf.postcode ?? corridor.primaryPostcode;
+  const locality = formatCorridorLocality(corridor, postcode);
   const fullAddress = locality
     ? `${streetAddress}, ${locality}`
     : streetAddress;
@@ -412,6 +423,11 @@ export function resolveAddress(
     streetAddress,
     suburb: corridor.suburb,
     cityOrTa: corridor.cityOrTa,
+    ...(postcode ? { postcode } : {}),
+    ...(leaf.geocodeType ? { geocodeType: leaf.geocodeType } : {}),
+    ...(leaf.geocodeReliability !== undefined
+      ? { geocodeReliability: leaf.geocodeReliability }
+      : {}),
     corridor,
     leaf,
     lon: leaf.lon,
