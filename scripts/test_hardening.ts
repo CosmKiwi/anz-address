@@ -10,6 +10,7 @@ import {
   fetchByteRange,
   validateManifest,
 } from "../packages/core/dist/index.js";
+import type { R2Bucket } from "../packages/worker/src/env.js";
 import worker from "../packages/worker/src/index.js";
 import {
   edgeSearch,
