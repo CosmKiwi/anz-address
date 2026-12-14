@@ -599,7 +599,7 @@ POST https://cosm.kiwi${cleanBase}/mcp</code></pre>
               edgeInput.value = opt.address.fullAddress;
               syncEdgeClear();
               closeEdgeDropdown();
-              edgeTelemetry.textContent = \`\${opt.address.fullAddress}\\nCoords: \${opt.address.lat}, \${opt.address.lon} | \${telemetrySummary}\`;
+              edgeTelemetry.textContent = \`Selected: \${opt.address.fullAddress}\\nCoords: \${opt.address.lat}, \${opt.address.lon}\\nFrom query "\${q}": \${telemetrySummary}\`;
             } else {
               const refined = \`\${formatStreet(opt.corridor)}, \${formatLocality(opt.corridor)}\`.trim();
               edgeInput.value = refined;
