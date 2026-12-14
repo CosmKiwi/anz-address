@@ -22,7 +22,7 @@ export function renderDemoHtml(datasetOrBasePath: DatasetConfig | string): strin
     .join("\n            ");
   const tier1Attrs =
     d.tier1Mode === "edge"
-      ? `mode="edge"\n            api-url="${cleanBase}"`
+      ? `mode="edge"\n            api-url="${cleanBase}/api"`
       : `cdn-url="${cleanBase}/data"`;
   const parquetSortOrder = isAu
     ? "state, locality, street_name, number_first"
@@ -332,7 +332,7 @@ export function renderDemoHtml(datasetOrBasePath: DatasetConfig | string): strin
 
       <div class="grid">
         <section class="card">
-          <h2>${isAu ? "Tier 1: Web Component (Edge Mode)" : "Tier 1: Local Client + HTTP 206 Range"}</h2>
+          <h2>Tier 1: Local Client + HTTP 206 Range</h2>
           <p class="subtitle">
             ${d.tier1Subtitle}
           </p>

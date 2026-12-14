@@ -41,7 +41,7 @@ interface CkanResource {
 function parseDataVersion(resourceName: string, url: string): string {
   const combined = `${resourceName} ${path.basename(url)}`.toLowerCase();
   const m =
-    /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s_-]*(20\d{2}|\d{2})\b/.exec(
+    /(?:^|[^a-z])(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s_-]*(20\d{2}|\d{2})(?:$|[^0-9])/.exec(
       combined,
     );
   if (m) {
