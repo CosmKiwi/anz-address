@@ -667,17 +667,28 @@
         {/if}
 
       {:else if value.trim().length >= 2}
-        <div class="nz-addr-hint">No matching NZ streets found.</div>
+        <div class="nz-addr-hint">No matching streets found.</div>
       {/if}
 
       {#if showAttribution}
+        {@const isAu =
+          client?.metadata?.country === "AU" ||
+          /gnaf/i.test(datasetVersion ?? "") ||
+          /au-address/i.test(cdnUrl ?? apiUrl ?? "")}
+        {@const ver = datasetVersion ? ` · ${datasetVersion}` : ""}
+        {@const shortAttrib = isAu
+          ? `G-NAF © Geoscape Australia${ver}`
+          : `LINZ NZ Addresses (CC BY 4.0)${ver}`}
+        {@const fullAttrib = isAu
+          ? `Powered by @cosmkiwi/nz-address (${effectiveMode} mode)${ver}. Incorporates or developed using G-NAF © Geoscape Australia licensed by the Commonwealth of Australia under the Open G-NAF EULA.`
+          : `Powered by @cosmkiwi/nz-address (${effectiveMode} mode)${ver}. Sourced from LINZ NZ Addresses (CC BY 4.0); excludes postcodes & PO Boxes.`}
         <div class="nz-addr-attrib">
-          <span>LINZ NZ Addresses (CC BY 4.0){datasetVersion ? ` · ${datasetVersion}` : ""}</span>
+          <span>{shortAttrib}</span>
           <button
             type="button"
             class="nz-addr-info-btn"
             aria-label="Address data version and disclaimer"
-            title={`@cosmkiwi/nz-address (${effectiveMode} mode)${datasetVersion ? ` · Dataset ${datasetVersion}` : ""} · LINZ CC BY 4.0 (excludes NZ Post PAF postcodes)`}
+            title={fullAttrib}
             onmousedown={(e) => {
               e.preventDefault();
               showInfoNote = !showInfoNote;
@@ -688,7 +699,7 @@
         </div>
         {#if showInfoNote}
           <div class="nz-addr-info-note">
-            Powered by @cosmkiwi/nz-address ({effectiveMode} mode){datasetVersion ? ` · ${datasetVersion}` : ""}. Sourced from LINZ NZ Addresses (CC BY 4.0); excludes NZ Post PAF postcodes &amp; PO Boxes.
+            {fullAttrib}
           </div>
         {/if}
       {/if}

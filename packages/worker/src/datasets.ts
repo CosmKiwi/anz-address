@@ -174,9 +174,9 @@ export function buildDatasetConfigs(env: Partial<Env>): Record<"nz" | "au", Data
       parquetSampleWhere: `state = 'NSW' AND locality = 'SYDNEY'`,
       footerAttribution:
         "Code: MIT License · Incorporates or developed using G-NAF © Geoscape Australia licensed by the Commonwealth of Australia under the Open G-NAF EULA (CC BY 4.0 with mail-sending restriction).",
-      tier1Mode: "edge",
+      tier1Mode: "local",
       tier1Subtitle:
-        "<code>&lt;nz-address-search mode=&quot;edge&quot;&gt;</code> downloads 0 KB to the browser and queries the Cloudflare Edge Worker (~11.2 MB AU index in Worker RAM + ~350 B R2 Range slices).",
+        "<code>&lt;nz-address-search&gt;</code> lazy-loads the ~11.2 MB AU index on focus (~4.5 MB gzip), searches 16.15M addresses locally in &lt;0.5 ms, and Range-fetches ~350 B on select. <em>(For AU web forms, Tier 2 Edge Mode is recommended.)</em>",
     },
   };
 

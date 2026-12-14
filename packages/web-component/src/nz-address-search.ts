@@ -1141,7 +1141,7 @@ export class NZAddressSearchElement extends BaseHTMLElement {
     }
 
     if (this._value.trim().length >= 2) {
-      this.dropdownEl.innerHTML = `<div class="hint">No matching NZ streets found.</div>`;
+      this.dropdownEl.innerHTML = `<div class="hint">No matching streets found.</div>`;
       this.appendAttributionFooter();
       this.dropdownEl.classList.remove("hidden");
       return;
@@ -1152,11 +1152,23 @@ export class NZAddressSearchElement extends BaseHTMLElement {
 
   private appendAttributionFooter() {
     if (!this.showAttribution) return;
+    const isAu =
+      this.client?.metadata?.country === "AU" ||
+      /gnaf/i.test(this.datasetVersion ?? "") ||
+      /au-address/i.test(this.cdnUrl ?? this.apiUrl ?? "");
+    const ver = this.datasetVersion ? ` · ${this.datasetVersion}` : "";
+    const shortLabel = isAu
+      ? `G-NAF © Geoscape Australia${ver}`
+      : `LINZ NZ Addresses (CC BY 4.0)${ver}`;
+    const fullNote = isAu
+      ? `Powered by @cosmkiwi/nz-address (${this.mode} mode)${ver}. Incorporates or developed using G-NAF © Geoscape Australia licensed by the Commonwealth of Australia under the Open G-NAF EULA.`
+      : `Powered by @cosmkiwi/nz-address (${this.mode} mode)${ver}. Sourced from LINZ NZ Addresses (CC BY 4.0); excludes postcodes & PO Boxes.`;
+
     const row = document.createElement("div");
     row.className = "attrib";
 
     const label = document.createElement("span");
-    label.textContent = `LINZ NZ Addresses (CC BY 4.0)${this.datasetVersion ? ` · ${this.datasetVersion}` : ""}`;
+    label.textContent = shortLabel;
     row.appendChild(label);
 
     const infoBtn = document.createElement("button");
@@ -1164,7 +1176,7 @@ export class NZAddressSearchElement extends BaseHTMLElement {
     infoBtn.className = "info-btn";
     infoBtn.textContent = "i";
     infoBtn.setAttribute("aria-label", "Address data version and disclaimer");
-    infoBtn.title = `@cosmkiwi/nz-address (${this.mode} mode)${this.datasetVersion ? ` · Dataset ${this.datasetVersion}` : ""} · LINZ CC BY 4.0 (excludes NZ Post PAF postcodes)`;
+    infoBtn.title = fullNote;
     infoBtn.addEventListener("mousedown", (e) => {
       e.preventDefault();
       this.showInfoNote = !this.showInfoNote;
@@ -1179,7 +1191,7 @@ export class NZAddressSearchElement extends BaseHTMLElement {
     if (this.showInfoNote) {
       const note = document.createElement("div");
       note.className = "info-note";
-      note.textContent = `Powered by @cosmkiwi/nz-address (${this.mode} mode)${this.datasetVersion ? ` · ${this.datasetVersion}` : ""}. Sourced from LINZ NZ Addresses (CC BY 4.0); excludes NZ Post PAF postcodes & PO Boxes.`;
+      note.textContent = fullNote;
       this.dropdownEl.appendChild(note);
     }
   }
