@@ -12,7 +12,7 @@ ETL and binary serialization CLI for [`@cosmkiwi/nz-address`](https://www.npmjs.
 
 ```bash
 bunx @cosmkiwi/nz-address-pack \
-  --input ./data/nz-addresses.csv \
+  --input ./data/linz/nz-addresses.csv \
   --out ./search_index \
   --data-version 2026-12-06-LINZ \
   --artifact-prefix 2026-12-06-LINZ-1

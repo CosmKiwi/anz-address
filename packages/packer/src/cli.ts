@@ -8,7 +8,7 @@ const program = new Command();
 program
   .name("nz-address-pack")
   .description("Pack LINZ NZ Addresses CSV into static v4.0 binary range-request index (+ optional Zstd Parquet)")
-  .option("-i, --input <path>", "Path to LINZ nz-addresses.csv", "./data/nz-addresses.csv")
+  .option("-i, --input <path>", "Path to LINZ nz-addresses.csv", "./data/linz/nz-addresses.csv")
   .option("-o, --out <dir>", "Output directory for binary artifacts", "./search_index")
   .option("--data-version <tag>", "Dataset version tag (e.g. 2026-12-LINZ)")
   .option("--artifact-prefix <prefix>", "Immutable artifact subpath written to manifest.json")

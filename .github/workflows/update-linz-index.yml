@@ -39,7 +39,7 @@ jobs:
           LINZ_API_KEY: ${{ secrets.LINZ_API_KEY }}
         run: |
           mkdir -p data
-          bun run packages/packer/src/fetch.ts ./data/nz-addresses.csv
+          bun run packages/packer/src/fetch.ts ./data/linz/nz-addresses.csv
 
       - name: Pack binary search index
         id: pack
@@ -50,7 +50,7 @@ jobs:
           echo "data_version=${DATA_VERSION}" >> "$GITHUB_OUTPUT"
           echo "artifact_prefix=${ARTIFACT_PREFIX}" >> "$GITHUB_OUTPUT"
           bun run packages/packer/src/cli.ts \
-            --input ./data/nz-addresses.csv \
+            --input ./data/linz/nz-addresses.csv \
             --out ./search_index \
             --data-version "${DATA_VERSION}" \
             --artifact-prefix "${ARTIFACT_PREFIX}" \
@@ -60,7 +60,7 @@ jobs:
         run: bun run scripts/validate_index.ts ./search_index
 
       - name: Run differential coordinate accuracy gate
-        run: bun run scripts/measure_coord_error.ts ./data/nz-addresses.csv ./search_index
+        run: bun run scripts/measure_coord_error.ts ./data/linz/nz-addresses.csv ./search_index
 
       - name: Upload verified artifacts atomically to Cloudflare R2
         env:
