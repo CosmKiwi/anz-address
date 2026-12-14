@@ -53,6 +53,7 @@ Requires `svelte` `^5.0.0`.
 | `maxResults` | `number` | `8` | Max dropdown suggestions. |
 | `minVerifyChars` | `number` | `3` | Min road-name chars before Range-verifying numbered queries. |
 | `probeLimit` | `number` | `16` | Max candidate streets to Range-verify in parallel. |
+| `showAttribution` | `boolean` | `true` | Show subtle LINZ CC BY 4.0 attribution & `ⓘ` dataset version footer in the dropdown. Setting `false` only hides the visual footer — it does not exempt your app from LINZ CC BY 4.0 attribution requirements (use `client.metadata` if rendering your own attribution UI). |
 | `onSelect` | `(address: ResolvedAddress) => void` | — | Fired when a verified address is selected. |
 | `onTelemetry` | `(event: AddressTelemetry) => void` | — | Optional timing & byte-size telemetry hook. |
 

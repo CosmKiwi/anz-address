@@ -25,6 +25,7 @@ export interface NZAddressTelemetryEventDetail {
 const DEFAULT_API_URL = "https://cosm.kiwi/nz-address/api";
 
 interface EdgeSearchApiResponse {
+  datasetVersion?: string;
   parsed?: ParsedAddressQuery;
   corridors?: CorridorResult[];
   addresses?: ResolvedAddress[];
@@ -200,6 +201,49 @@ const STYLES = `
   color: #dc2626;
 }
 
+.attrib {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.3rem 0.75rem;
+  font-size: 0.7rem;
+  color: var(--nz-addr-muted, #64748b);
+  border-top: 1px solid var(--nz-addr-border, #e2e8f0);
+}
+
+.info-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1rem;
+  height: 1rem;
+  padding: 0;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font-size: 0.65rem;
+  font-weight: 700;
+  font-family: Georgia, serif;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.75;
+  flex-shrink: 0;
+}
+
+.info-btn:hover {
+  opacity: 1;
+}
+
+.info-note {
+  padding: 0.35rem 0.75rem 0.45rem;
+  font-size: 0.7rem;
+  line-height: 1.35;
+  color: var(--nz-addr-muted, #64748b);
+  border-top: 1px dashed var(--nz-addr-border, #e2e8f0);
+}
+
 .hidden {
   display: none !important;
 }
@@ -228,6 +272,7 @@ export class NZAddressSearchElement extends BaseHTMLElement {
     "min-verify-chars",
     "probe-limit",
     "disabled",
+    "show-attribution",
     "value",
   ];
 
@@ -258,6 +303,8 @@ export class NZAddressSearchElement extends BaseHTMLElement {
   private verifiedHeader: string | null = null;
   private edgeHint: string | null = null;
   private hasMoreMatches = false;
+  private datasetVersion: string | null = null;
+  private showInfoNote = false;
 
   private highlightedIndex = 0;
   private searchSeq = 0;
@@ -344,6 +391,14 @@ export class NZAddressSearchElement extends BaseHTMLElement {
   set disabled(val: boolean) {
     if (val) this.setAttribute("disabled", "");
     else this.removeAttribute("disabled");
+  }
+
+  get showAttribution(): boolean {
+    const attr = this.getAttribute("show-attribution");
+    return attr === null || attr !== "false";
+  }
+  set showAttribution(val: boolean) {
+    this.setAttribute("show-attribution", val ? "true" : "false");
   }
 
   get value(): string {
@@ -521,6 +576,9 @@ export class NZAddressSearchElement extends BaseHTMLElement {
     const t0 = performance.now();
     try {
       await this.engine.init();
+      if (this.engine.datasetVersion) {
+        this.datasetVersion = this.engine.datasetVersion;
+      }
       this.emitTelemetry({
         stage: "init",
         durationMs: performance.now() - t0,
@@ -658,6 +716,9 @@ export class NZAddressSearchElement extends BaseHTMLElement {
       }
 
       const durationMs = performance.now() - t0;
+      if (data.datasetVersion) {
+        this.datasetVersion = data.datasetVersion;
+      }
       this.parsedQuery = data.parsed ?? null;
       const addrs = data.addresses ?? [];
       const corrs = data.corridors ?? [];
@@ -1004,6 +1065,7 @@ export class NZAddressSearchElement extends BaseHTMLElement {
         this.dropdownEl.appendChild(footer);
       }
 
+      this.appendAttributionFooter();
       this.dropdownEl.classList.remove("hidden");
       return;
     }
@@ -1035,6 +1097,7 @@ export class NZAddressSearchElement extends BaseHTMLElement {
         this.dropdownEl.appendChild(footer);
       }
 
+      this.appendAttributionFooter();
       this.dropdownEl.classList.remove("hidden");
       return;
     }
@@ -1072,17 +1135,50 @@ export class NZAddressSearchElement extends BaseHTMLElement {
         footer.textContent = "More streets match — type suburb or town to narrow";
         this.dropdownEl.appendChild(footer);
       }
+      this.appendAttributionFooter();
       this.dropdownEl.classList.remove("hidden");
       return;
     }
 
     if (this._value.trim().length >= 2) {
       this.dropdownEl.innerHTML = `<div class="hint">No matching NZ streets found.</div>`;
+      this.appendAttributionFooter();
       this.dropdownEl.classList.remove("hidden");
       return;
     }
 
     this.dropdownEl.classList.add("hidden");
+  }
+
+  private appendAttributionFooter() {
+    if (!this.showAttribution) return;
+    const row = document.createElement("div");
+    row.className = "attrib";
+
+    const label = document.createElement("span");
+    label.textContent = `LINZ NZ Addresses (CC BY 4.0)${this.datasetVersion ? ` · ${this.datasetVersion}` : ""}`;
+    row.appendChild(label);
+
+    const infoBtn = document.createElement("button");
+    infoBtn.type = "button";
+    infoBtn.className = "info-btn";
+    infoBtn.textContent = "i";
+    infoBtn.setAttribute("aria-label", "Address data version and disclaimer");
+    infoBtn.title = `@cosmkiwi/nz-address (${this.mode} mode)${this.datasetVersion ? ` · Dataset ${this.datasetVersion}` : ""} · LINZ CC BY 4.0 (excludes NZ Post PAF postcodes)`;
+    infoBtn.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      this.showInfoNote = !this.showInfoNote;
+      this.renderDropdown();
+    });
+    row.appendChild(infoBtn);
+    this.dropdownEl.appendChild(row);
+
+    if (this.showInfoNote) {
+      const note = document.createElement("div");
+      note.className = "info-note";
+      note.textContent = `Powered by @cosmkiwi/nz-address (${this.mode} mode)${this.datasetVersion ? ` · ${this.datasetVersion}` : ""}. Sourced from LINZ NZ Addresses (CC BY 4.0); excludes NZ Post PAF postcodes & PO Boxes.`;
+      this.dropdownEl.appendChild(note);
+    }
   }
 
   private createOptionButton(

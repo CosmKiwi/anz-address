@@ -42,6 +42,24 @@ export function renderDemoHtml(basePath: string): string {
         color: var(--muted);
         max-width: 78ch;
       }
+      .meta-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.45rem;
+        margin-top: 0.65rem;
+        font-size: 0.78rem;
+      }
+      .meta-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        padding: 0.2rem 0.55rem;
+        border-radius: 999px;
+        background: #eff6ff;
+        border: 1px solid #bfdbfe;
+        color: #1e40af;
+        font-family: ui-monospace, SFMono-Regular, monospace;
+      }
       .grid {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
@@ -269,11 +287,14 @@ export function renderDemoHtml(basePath: string): string {
       <header>
         <h1>@cosmkiwi/nz-address</h1>
         <p>
-          Zero-API-key New Zealand address infrastructure — 2.43M LINZ addresses packed into static binary
-          files (~1.9 MB street index + 18.5 MB <code>numbers.bin</code>) on Cloudflare R2. Test the
+          Zero-API-key New Zealand address infrastructure — 2.43M+ LINZ addresses packed into static binary
+          files (~2.0 MB street index + <code>numbers.bin</code>) and open Zstd Parquet on Cloudflare R2. Test the
           <strong>Local Client</strong>, <strong>Edge REST API</strong>, <strong>Reverse Geocoder</strong>,
-          and <strong>MCP Server</strong> live below.
+          <strong>MCP Server</strong>, and <strong>Open Parquet Dataset</strong> live below.
         </p>
+        <div id="live-meta" class="meta-bar">
+          <span class="meta-pill">Loading live dataset metadata...</span>
+        </div>
       </header>
 
       <div class="grid">
@@ -352,9 +373,36 @@ export function renderDemoHtml(basePath: string): string {
       </div>
 
       <section class="card">
+        <h2>Open Zstd Parquet Dataset (Remote HTTP 206 Range)</h2>
+        <p class="subtitle">
+          Query all 2.43M+ current LINZ NZ addresses directly over HTTPS with row-group pruning (sorted by
+          <code>territorial_authority, suburb_locality, road_name, address_number</code>) — zero LINZ API key required.
+        </p>
+        <div id="parquet-meta" class="telemetry">Loading Parquet size, SHA-256 &amp; freshness metadata from /api/health...</div>
+        <pre><code># Fixed latest Parquet URL (atomically pinned to active manifest.json)
+https://cosm.kiwi${cleanBase}/data/nz-addresses.parquet
+
+# Freshness &amp; integrity metadata (data_version, created_at, artifact_prefix, sha256, bytes)
+https://cosm.kiwi${cleanBase}/data/manifest.json
+
+# @cosmkiwi/bun-polars (remote HTTP Range scan)
+using lf = LazyFrame.scanParquet("https://cosm.kiwi${cleanBase}/data/nz-addresses.parquet");
+using df = lf.sql("SELECT COUNT(*) FROM self WHERE territorial_authority = 'Wellington City'").collect();
+
+# DuckDB
+SELECT COUNT(*) FROM read_parquet('https://cosm.kiwi${cleanBase}/data/nz-addresses.parquet')
+WHERE territorial_authority = 'Wellington City';
+
+# Python Polars
+pl.scan_parquet("https://cosm.kiwi${cleanBase}/data/nz-addresses.parquet") \\
+  .filter(pl.col("territorial_authority") == "Wellington City").collect()</code></pre>
+      </section>
+
+      <section class="card">
         <h2>Endpoints &amp; Integration</h2>
         <pre><code># Static binary R2 mirror (CORS + HTTP 206 Range + immutable versioned prefixes)
 https://cosm.kiwi${cleanBase}/data/manifest.json
+https://cosm.kiwi${cleanBase}/data/nz-addresses.parquet
 
 # Edge REST API (forward &amp; reverse geocode)
 curl "https://cosm.kiwi${cleanBase}/api/search?q=55+Cable+Street+Wellington"
@@ -372,6 +420,38 @@ POST https://cosm.kiwi${cleanBase}/mcp</code></pre>
     <script type="module" src="${cleanBase}/nz-address-search.bundle.js"></script>
     <script type="module">
       const BASE = "${cleanBase}";
+
+      // --- Live Version & Parquet Freshness Metadata ---
+      (async () => {
+        const metaBar = document.getElementById("live-meta");
+        const pqMeta = document.getElementById("parquet-meta");
+        try {
+          const res = await fetch(\`\${BASE}/api/health\`);
+          const data = await res.json();
+          const m = data.manifest;
+          if (!res.ok || !m) throw new Error("Unavailable");
+          const updated = m.created_at ? m.created_at.slice(0, 10) : "unknown";
+          const pills = [
+            \`Schema: v\${m.version}\`,
+            \`Dataset: \${m.data_version || "LINZ"}\`,
+            \`Snapshot: \${m.artifact_prefix || "latest"}\`,
+            \`Addresses: \${Number(m.addresses_count || 0).toLocaleString()}\`,
+            \`Updated: \${updated}\`,
+          ];
+          metaBar.innerHTML = pills.map((p) => \`<span class="meta-pill">\${p}</span>\`).join("");
+
+          const pq = m.files?.["nz-addresses.parquet"];
+          if (pq) {
+            const mb = (pq.bytes / 1024 / 1024).toFixed(2);
+            pqMeta.textContent = \`Active Parquet: \${mb} MB (Zstd) | Dataset: \${m.data_version} | Updated: \${m.created_at} | SHA-256: \${pq.sha256.slice(0, 16)}...\`;
+          } else {
+            pqMeta.textContent = \`Dataset: \${m.data_version} (Parquet not bundled in this snapshot)\`;
+          }
+        } catch {
+          metaBar.innerHTML = '<span class="meta-pill">Metadata unavailable</span>';
+          pqMeta.textContent = "Check /data/manifest.json for live freshness metadata.";
+        }
+      })();
 
       // --- Tier 1: Local Client ---
       const localEl = document.getElementById("local-search");

@@ -54,7 +54,7 @@ import "@cosmkiwi/nz-address-elements";
 
 ## Attributes & Events
 
-* **Attributes:** `mode` (`"local"` | `"edge"`, defaults to `"edge"` if `api-url` is set), `api-url` (default `https://cosm.kiwi/nz-address/api`), `cdn-url`, `placeholder`, `value`, `max-results` (default `8`), `min-verify-chars` (default `3`), `probe-limit` (default `16`), `disabled`.
+* **Attributes:** `mode` (`"local"` | `"edge"`, defaults to `"edge"` if `api-url` is set), `api-url` (default `https://cosm.kiwi/nz-address/api`), `cdn-url`, `placeholder`, `value`, `max-results` (default `8`), `min-verify-chars` (default `3`), `probe-limit` (default `16`), `show-attribution` (default `true`; setting `"false"` only hides the visual footer and does not exempt your app from LINZ CC BY 4.0 attribution requirements), `disabled`.
 * **Events:**
   * `select` — `CustomEvent<ResolvedAddress>` fired when a verified LINZ address is chosen.
   * `telemetry` — `CustomEvent<NZAddressTelemetryEventDetail>` with Stage 1 ms & Stage 2 Range bytes.

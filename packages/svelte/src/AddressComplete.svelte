@@ -23,6 +23,7 @@
   }
 
   interface EdgeSearchApiResponse {
+    datasetVersion?: string;
     parsed?: ParsedAddressQuery;
     corridors?: CorridorResult[];
     addresses?: ResolvedAddress[];
@@ -46,6 +47,7 @@
     disabled = false,
     id,
     name,
+    showAttribution = true,
     onSelect,
     onTelemetry,
   }: AddressCompleteProps = $props();
@@ -76,6 +78,8 @@
   let verifiedHeader = $state<string | null>(null);
   let edgeHint = $state<string | null>(null);
   let hasMoreMatches = $state(false);
+  let datasetVersion = $state<string | null>(null);
+  let showInfoNote = $state(false);
 
   let highlightedIndex = $state(0);
   let searchSeq = 0;
@@ -103,6 +107,7 @@
     const t0 = performance.now();
     try {
       await engine.init();
+      if (engine.datasetVersion) datasetVersion = engine.datasetVersion;
       onTelemetry?.({
         stage: "init",
         durationMs: performance.now() - t0,
@@ -233,6 +238,7 @@
       }
 
       const durationMs = performance.now() - t0;
+      if (data.datasetVersion) datasetVersion = data.datasetVersion;
       parsedQuery = data.parsed ?? null;
       const addrs = data.addresses ?? [];
       const corrs = data.corridors ?? [];
@@ -663,6 +669,29 @@
       {:else if value.trim().length >= 2}
         <div class="nz-addr-hint">No matching NZ streets found.</div>
       {/if}
+
+      {#if showAttribution}
+        <div class="nz-addr-attrib">
+          <span>LINZ NZ Addresses (CC BY 4.0){datasetVersion ? ` · ${datasetVersion}` : ""}</span>
+          <button
+            type="button"
+            class="nz-addr-info-btn"
+            aria-label="Address data version and disclaimer"
+            title={`@cosmkiwi/nz-address (${effectiveMode} mode)${datasetVersion ? ` · Dataset ${datasetVersion}` : ""} · LINZ CC BY 4.0 (excludes NZ Post PAF postcodes)`}
+            onmousedown={(e) => {
+              e.preventDefault();
+              showInfoNote = !showInfoNote;
+            }}
+          >
+            i
+          </button>
+        </div>
+        {#if showInfoNote}
+          <div class="nz-addr-info-note">
+            Powered by @cosmkiwi/nz-address ({effectiveMode} mode){datasetVersion ? ` · ${datasetVersion}` : ""}. Sourced from LINZ NZ Addresses (CC BY 4.0); excludes NZ Post PAF postcodes &amp; PO Boxes.
+          </div>
+        {/if}
+      {/if}
     </div>
   {/if}
 </div>
@@ -818,5 +847,48 @@
     margin-top: 0.35rem;
     font-size: 0.82rem;
     color: #dc2626;
+  }
+
+  .nz-addr-attrib {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.3rem 0.75rem;
+    font-size: 0.7rem;
+    color: var(--nz-addr-muted, #64748b);
+    border-top: 1px solid var(--nz-addr-border, #e2e8f0);
+  }
+
+  .nz-addr-info-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1rem;
+    height: 1rem;
+    padding: 0;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    background: transparent;
+    color: inherit;
+    font-size: 0.65rem;
+    font-weight: 700;
+    font-family: Georgia, serif;
+    line-height: 1;
+    cursor: pointer;
+    opacity: 0.75;
+    flex-shrink: 0;
+  }
+
+  .nz-addr-info-btn:hover {
+    opacity: 1;
+  }
+
+  .nz-addr-info-note {
+    padding: 0.35rem 0.75rem 0.45rem;
+    font-size: 0.7rem;
+    line-height: 1.35;
+    color: var(--nz-addr-muted, #64748b);
+    border-top: 1px dashed var(--nz-addr-border, #e2e8f0);
   }
 </style>

@@ -399,6 +399,10 @@ const baseManifest = JSON.parse(
     rPq.headers.get("content-type") === "application/vnd.apache.parquet",
     `Unexpected Parquet Content-Type: ${rPq.headers.get("content-type")}`,
   );
+  assert(
+    rPq.headers.get("cache-control") === "public, max-age=300",
+    `Expected short cache-control on latest Parquet alias, got ${rPq.headers.get("cache-control")}`,
+  );
   assert(rPq.headers.get("accept-ranges") === "bytes", "Parquet must expose Accept-Ranges: bytes");
   assert(
     rPq.headers.get("access-control-expose-headers")?.includes("Content-Range"),

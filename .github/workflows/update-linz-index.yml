@@ -67,7 +67,7 @@ jobs:
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-        run: bun run scripts/upload_r2.ts ./search_index ./packages/web-component/dist/nz-address-search.bundle.js
+        run: bun run scripts/upload_r2.ts ./search_index
 
       - name: Publish GitHub Data Release
         env:

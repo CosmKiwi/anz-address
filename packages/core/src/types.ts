@@ -1,5 +1,16 @@
 export type LocalityFormat = "suburb_city" | "suburb_state_postcode";
 
+export interface DatasetMetadata {
+  schemaVersion: string;
+  datasetVersion: string;
+  artifactPrefix?: string;
+  country: string;
+  source: string;
+  license: string;
+  createdAt?: string;
+  addressCount: number;
+}
+
 export interface CorridorResult {
   id: number;
   roadName: string;

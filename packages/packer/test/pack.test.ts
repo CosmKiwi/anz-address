@@ -51,6 +51,10 @@ describe("packer -> core round-trip", () => {
       );
       expect(manifest.version).toBe("4.0");
       expect(manifest.country).toBe("NZ");
+      expect(manifest.source).toBe("LINZ");
+      expect(manifest.license).toBe("CC-BY-4.0");
+      expect(manifest.files["nz-addresses.parquet"].format).toBe("parquet");
+      expect(manifest.files["nz-addresses.parquet"].compression).toBe("zstd");
       expect(manifest.road_name_entry_bytes).toBe(12);
       expect(manifest.number_entry_bytes).toBe(12);
       expect(manifest.data_version).toBe("2026-12-TEST");
@@ -89,6 +93,16 @@ describe("packer -> core round-trip", () => {
 
       // Forward search + unit/macron check
       const mangere = await client.search("2/12A mangere rd auckland", 5);
+      expect(client.metadata).toEqual({
+        schemaVersion: "4.0",
+        datasetVersion: manifest.data_version,
+        artifactPrefix: manifest.artifact_prefix,
+        country: "NZ",
+        source: "LINZ",
+        license: "CC-BY-4.0",
+        createdAt: manifest.created_at,
+        addressCount: 7,
+      });
       expect(mangere.corridors.length).toBe(1);
       expect(mangere.corridors[0].roadName).toBe("Māngere");
       expect(mangere.corridors[0].maxNum).toBe(12);

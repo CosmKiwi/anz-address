@@ -140,6 +140,30 @@ Exposes three tools backed directly by R2 byte-range reads:
 }
 ```
 
+### 5. Open Zstd Parquet (`nz-addresses.parquet`) — Zero API Key
+
+For analytics, GIS, and data engineering pipelines, a clean weekly **Zstd Parquet** (~45 MB, parsed `lon`/`lat` `Float64`, sorted by `territorial_authority, suburb_locality, road_name, address_number` for HTTP Range row-group pruning) is published atomically alongside the binary index:
+
+| Purpose | URL | Caching |
+|---|---|---|
+| **Latest Parquet** | `https://cosm.kiwi/nz-address/data/nz-addresses.parquet` | `max-age=300` (atomically resolved via `manifest.json`) |
+| **Latest Metadata** | `https://cosm.kiwi/nz-address/data/manifest.json` | `max-age=300` (`data_version`, `created_at`, `artifact_prefix`, `license`, `files["nz-addresses.parquet"].{bytes, sha256, format, compression}`) |
+| **Immutable Snapshot** | `https://cosm.kiwi/nz-address/data/<artifact_prefix>/nz-addresses.parquet` | `max-age=31536000, immutable` (also archived in [GitHub Releases](https://github.com/CosmKiwi/nz-address/releases)) |
+
+```ts
+// @cosmkiwi/bun-polars (remote HTTP Range scan — ~780 ms for Wellington City)
+import { LazyFrame } from "@cosmkiwi/bun-polars";
+
+using lf = LazyFrame.scanParquet("https://cosm.kiwi/nz-address/data/nz-addresses.parquet");
+using df = lf.sql("SELECT COUNT(*) AS n FROM self WHERE territorial_authority = 'Wellington City'").collect();
+```
+
+```sql
+-- DuckDB
+SELECT COUNT(*) FROM read_parquet('https://cosm.kiwi/nz-address/data/nz-addresses.parquet')
+WHERE territorial_authority = 'Wellington City';
+```
+
 ---
 
 ## Hosting, Fair Use & Self-Hosting (BYO Bucket)

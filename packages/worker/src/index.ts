@@ -52,7 +52,7 @@ async function serveR2File(
   const contentType = contentTypeFor(fileName);
   const cacheControl = immutable
     ? "public, max-age=31536000, immutable"
-    : fileName === "manifest.json"
+    : fileName === "manifest.json" || fileName === "nz-addresses.parquet"
       ? "public, max-age=300"
       : "public, max-age=86400";
 
