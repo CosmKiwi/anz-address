@@ -9,7 +9,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT%20%2F%20LINZ%20CC%20BY%204.0-64748b)](./LICENSE)
 
 > [!WARNING]
-> **Experimental / Early Preview (`0.x`):** APIs and binary index formats may evolve before `1.0`. This is an independent community project and is not affiliated with or endorsed by LINZ, Stats NZ, NZ Post, or Geoscape Australia.
+> **Experimental / Early Preview (`0.x`):** APIs and binary index formats may evolve before `1.0`. This is an independent community project and is not affiliated with or endorsed by any government agency or data provider.
 
 **Zero-API-key New Zealand address infrastructure** — low-latency street search, geocoding, reverse geocoding, MCP spatial lookup, and open Zstd Parquet exports backed by **2.43M+ LINZ addresses**, static binary indexes (~2.0 MB street index + `numbers.bin`), and HTTP `206 Partial Content` byte-range requests.
 

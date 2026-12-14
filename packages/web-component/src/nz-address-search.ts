@@ -1169,6 +1169,9 @@ export class NZAddressSearchElement extends BaseHTMLElement {
       e.preventDefault();
       this.showInfoNote = !this.showInfoNote;
       this.renderDropdown();
+      if (this.showInfoNote) {
+        this.dropdownEl.scrollTop = this.dropdownEl.scrollHeight;
+      }
     });
     row.appendChild(infoBtn);
     this.dropdownEl.appendChild(row);

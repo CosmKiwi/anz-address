@@ -89,3 +89,5 @@ Enrich `nz-addresses.parquet` (and `v4.0` `geocodeMeta`) using pre-staged EPSG:4
    - End-to-end HTTPS benchmark comparing Local Client (HTTP 206 Range) vs Cloudflare Edge Worker vs commercial NZ/AU address APIs.
 3. **Optional Edge Spatial WASM:**
    - Evaluate `@cosmkiwi/edge-spatial-wasm` in the Worker if polygon/boundary lookup tools are added to the Edge REST API or MCP endpoint.
+4. **Demo UI & Component Polish:**
+   - Visual redesign of `https://cosm.kiwi/nz-address/` and switch the Tier 2 card from raw `<input>` to `<nz-address-search mode="edge">` so both tiers showcase the Web Component directly.
