@@ -456,6 +456,7 @@ POST https://cosm.kiwi${cleanBase}/mcp</code></pre>
       // --- Tier 1: Local Client ---
       const localEl = document.getElementById("local-search");
       const localOut = document.getElementById("local-selected");
+      let lastStage1 = "";
       let lastRange = "";
 
       localEl.addEventListener("telemetry", (e) => {
@@ -465,13 +466,15 @@ POST https://cosm.kiwi${cleanBase}/mcp</code></pre>
             ? "Range: cache hit (0 B)"
             : \`Range: \${t.byteLength} B in \${t.durationMs.toFixed(2)} ms\`;
         } else if (t.stage === "corridor-search") {
-          localOut.textContent = \`Stage 1: \${t.durationMs.toFixed(2)} ms (\${t.resultCount} corridors) | \${lastRange || "no Range yet"}\`;
+          lastStage1 = \`Stage1: \${t.durationMs.toFixed(2)} ms (\${t.resultCount} corridors)\`;
+          localOut.textContent = \`\${lastStage1} | \${lastRange || "no Range yet"}\`;
         }
       });
 
       localEl.addEventListener("select", (e) => {
         const a = e.detail;
-        localOut.textContent = \`\${a.fullAddress}\\nCoords: \${a.lat}, \${a.lon} | \${lastRange}\`;
+        const stats = [lastStage1, lastRange].filter(Boolean).join(" | ");
+        localOut.textContent = \`Selected: \${a.fullAddress}\\nCoords: \${a.lat}, \${a.lon}\${stats ? \`\\n\${stats}\` : ""}\`;
       });
 
       // --- Tier 2: Edge Worker Search (Dropdown Autocomplete) ---
