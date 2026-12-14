@@ -6,6 +6,10 @@ on:
     - cron: "0 4 1-7 3,6,9,12 0"
   workflow_dispatch:
     inputs:
+      gnaf_zip_url:
+        description: "Optional direct G-NAF GDA2020 PSV ZIP URL (leave blank to auto-discover via data.gov.au CKAN API)"
+        required: false
+        type: string
       skip_r2_upload:
         description: "Build and validate only without uploading to R2 or creating a GitHub Release"
         required: false
@@ -39,9 +43,15 @@ jobs:
 
       - name: Fetch latest AU G-NAF GDA2020 PSVs (selective extract)
         id: fetch
+        env:
+          GNAF_ZIP_URL: ${{ inputs.gnaf_zip_url }}
         run: |
           mkdir -p data/gnaf
-          bun run packages/packer/src/fetch-gnaf.ts ./data/gnaf --clean-zip
+          if [[ -n "${GNAF_ZIP_URL:-}" ]]; then
+            bun run packages/packer/src/fetch-gnaf.ts ./data/gnaf --url "${GNAF_ZIP_URL}" --clean-zip
+          else
+            bun run packages/packer/src/fetch-gnaf.ts ./data/gnaf --clean-zip
+          fi
 
       - name: Pack AU v4.0 binary search index + Zstd Parquet
         id: pack
