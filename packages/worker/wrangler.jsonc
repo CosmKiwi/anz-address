@@ -7,6 +7,10 @@
     {
       "pattern": "cosm.kiwi/nz-address*",
       "zone_name": "cosm.kiwi"
+    },
+    {
+      "pattern": "cosm.kiwi/au-address*",
+      "zone_name": "cosm.kiwi"
     }
   ],
   "r2_buckets": [

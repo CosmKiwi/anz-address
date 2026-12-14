@@ -1,0 +1,94 @@
+name: Quarterly AU G-NAF Address Index Update
+
+on:
+  schedule:
+    # Quarterly: 1st Sunday of Mar, Jun, Sep, Dec at 04:00 UTC (after Geoscape's Feb/May/Aug/Nov releases)
+    - cron: "0 4 1-7 3,6,9,12 0"
+  workflow_dispatch:
+    inputs:
+      skip_r2_upload:
+        description: "Build and validate only without uploading to R2 or creating a GitHub Release"
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: gnaf-index-publish
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-validate-publish-au:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build core package
+        run: bun run --filter @cosmkiwi/nz-address build
+
+      - name: Fetch latest AU G-NAF GDA2020 PSVs (selective extract)
+        id: fetch
+        run: |
+          mkdir -p data/gnaf
+          bun run packages/packer/src/fetch-gnaf.ts ./data/gnaf --clean-zip
+
+      - name: Pack AU v4.0 binary search index + Zstd Parquet
+        id: pack
+        run: |
+          set -euo pipefail
+          DATA_VERSION="${{ steps.fetch.outputs.gnaf_data_version }}"
+          if [[ -z "${DATA_VERSION}" ]]; then
+            DATA_VERSION="$(date -u +%Y-%m)-GNAF"
+          fi
+          ARTIFACT_PREFIX="${DATA_VERSION}-${GITHUB_RUN_NUMBER}"
+          echo "data_version=${DATA_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "artifact_prefix=${ARTIFACT_PREFIX}" >> "$GITHUB_OUTPUT"
+          bun run packages/packer/src/cli.ts \
+            --country au \
+            --input ./data/gnaf \
+            --out ./search_index_au \
+            --data-version "${DATA_VERSION}" \
+            --artifact-prefix "${ARTIFACT_PREFIX}" \
+            --parquet-out ./search_index_au/au-addresses.parquet
+
+      - name: Run automated AU index validation gate
+        run: bun run scripts/validate_au_index.ts ./search_index_au
+
+      - name: Upload verified AU artifacts atomically to Cloudflare R2
+        if: ${{ inputs.skip_r2_upload != true }}
+        env:
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_PREFIX: au/v1
+        run: bun run scripts/upload_r2.ts ./search_index_au
+
+      - name: Publish GitHub AU Data Release
+        if: ${{ inputs.skip_r2_upload != true }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="data-au-${{ steps.pack.outputs.artifact_prefix }}"
+          gh release create "${TAG}" \
+            ./search_index_au/road_names.bin \
+            ./search_index_au/corridors.bin \
+            ./search_index_au/suburbs.bin \
+            ./search_index_au/strings.bin \
+            ./search_index_au/numbers.bin \
+            ./search_index_au/au-addresses.parquet \
+            ./search_index_au/manifest.json \
+            ./search_index_au/GNAF_ATTRIBUTION.txt \
+            --latest=false \
+            --title "AU Address Binary Index (${{ steps.pack.outputs.artifact_prefix }})" \
+            --notes "Automated quarterly Australian G-NAF (GDA2020) v4.0 binary index + Zstd Parquet build. Validated before upload."

@@ -1,19 +1,9 @@
 import { isValidWgs84 } from "@cosmkiwi/nz-address";
+import { resolveDatasetForPath } from "./datasets.js";
 import { renderDemoHtml } from "./demo-html.js";
 import type { Env } from "./env.js";
 import { handleMcpRequest } from "./mcp.js";
 import { edgeReverseGeocode, edgeSearch, getIsolateIndex } from "./r2-engine.js";
-
-const ALLOWED_DATA_FILES = new Set([
-  "road_names.bin",
-  "corridors.bin",
-  "suburbs.bin",
-  "strings.bin",
-  "numbers.bin",
-  "manifest.json",
-  "LINZ_ATTRIBUTION.txt",
-  "nz-addresses.parquet",
-]);
 
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -52,7 +42,7 @@ async function serveR2File(
   const contentType = contentTypeFor(fileName);
   const cacheControl = immutable
     ? "public, max-age=31536000, immutable"
-    : fileName === "manifest.json" || fileName === "nz-addresses.parquet"
+    : fileName === "manifest.json" || fileName.endsWith(".parquet")
       ? "public, max-age=300"
       : "public, max-age=86400";
 
@@ -146,21 +136,17 @@ export default {
     }
 
     const url = new URL(request.url);
-    const basePath = (env.BASE_PATH ?? "/nz-address").replace(/\/$/, "");
-    const prefix = (env.R2_PREFIX ?? "v1").replace(/^\/|\/$/g, "");
+    const { dataset, subPath, needsTrailingSlashRedirect } =
+      resolveDatasetForPath(url.pathname, env);
+    const { basePath, r2Prefix: prefix } = dataset;
 
-    // Normalize subpath under BASE_PATH (e.g. /nz-address/*)
-    let subPath = url.pathname;
-    if (basePath && subPath === basePath) {
+    if (needsTrailingSlashRedirect) {
       return Response.redirect(`${url.origin}${basePath}/`, 301);
-    }
-    if (basePath && subPath.startsWith(`${basePath}/`)) {
-      subPath = subPath.slice(basePath.length);
     }
 
     // 1. Reference & live benchmark page
     if (subPath === "/" || subPath === "/index.html") {
-      return new Response(renderDemoHtml(basePath), {
+      return new Response(renderDemoHtml(dataset), {
         headers: {
           "Content-Type": "text/html; charset=utf-8",
           "Cache-Control": "public, max-age=300",
@@ -168,10 +154,10 @@ export default {
       });
     }
 
-    // 2. Standalone Web Component browser bundle (stored in R2 under prefix)
+    // 2. Standalone Web Component browser bundle (shared across country routes)
     if (subPath === "/nz-address-search.bundle.js") {
-      const key = prefix
-        ? `${prefix}/nz-address-search.bundle.js`
+      const key = dataset.bundlePrefix
+        ? `${dataset.bundlePrefix}/nz-address-search.bundle.js`
         : "nz-address-search.bundle.js";
       return serveR2File(request, env, key, "nz-address-search.bundle.js");
     }
@@ -181,11 +167,11 @@ export default {
     if (subPath.startsWith("/data/")) {
       const rest = subPath.slice("/data/".length);
       const parts = rest.split("/").filter(Boolean);
-      if (parts.length === 1 && ALLOWED_DATA_FILES.has(parts[0])) {
+      if (parts.length === 1 && dataset.allowedDataFiles.has(parts[0])) {
         const fileName = parts[0];
         // Resolve the latest Parquet alias atomically through the active manifest snapshot
         // so binary and Parquet artifacts always belong to the exact same release (404 if missing).
-        if (fileName === "nz-addresses.parquet") {
+        if (fileName === dataset.parquetFile) {
           try {
             const { state } = await getIsolateIndex(env.ADDRESS_BUCKET, prefix);
             const r2Key = state.artifactPrefix
@@ -193,7 +179,10 @@ export default {
               : fileName;
             return serveR2File(request, env, r2Key, fileName, false);
           } catch (err) {
-            console.error("[nz-address] /data/nz-addresses.parquet error:", err);
+            console.error(
+              `[${dataset.country}] /data/${fileName} error:`,
+              err,
+            );
             return withCors(
               Response.json({ error: "Index unavailable" }, { status: 500 }),
             );
@@ -205,7 +194,7 @@ export default {
       if (
         parts.length === 2 &&
         /^[a-zA-Z0-9._-]+$/.test(parts[0]) &&
-        ALLOWED_DATA_FILES.has(parts[1])
+        dataset.allowedDataFiles.has(parts[1])
       ) {
         const [versionSegment, fileName] = parts;
         const r2Key = prefix
@@ -267,6 +256,10 @@ export default {
           lat,
           lon,
           limit,
+          5,
+          5000,
+          undefined,
+          dataset.bbox,
         );
         return withCors(Response.json(result));
       } catch (err) {
@@ -306,9 +299,9 @@ export default {
       }
     }
 
-    // 6. MCP Streamable HTTP JSON-RPC endpoint
+    // 7. MCP Streamable HTTP JSON-RPC endpoint
     if (subPath === "/mcp" && request.method === "POST") {
-      const res = await handleMcpRequest(request, env.ADDRESS_BUCKET, prefix);
+      const res = await handleMcpRequest(request, env.ADDRESS_BUCKET, dataset);
       return withCors(res);
     }
 

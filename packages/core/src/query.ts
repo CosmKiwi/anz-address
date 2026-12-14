@@ -217,9 +217,9 @@ export function parseAddressQuery(input: string): ParsedAddressQuery {
     return { raw, numberPart: null, roadQuery: "" };
   }
 
-  // Case 1: "Unit 2, 14B ..." or "Flat 2 14 ..."
+  // Case 1: "Unit 2, 14B ..." or "Flat 1205 180 ..."
   const unitWordMatch = trimmed.match(
-    /^(?:unit|flat|apt|apartment|suite)\s+(\d{1,3})[\s,/-]+(\d{1,5})([a-zA-Z])?(?:-\d{1,5})?(?:[\s,]+(.*))?$/i,
+    /^(?:unit|flat|apt|apartment|suite)\s+(\d{1,5})[\s,/-]+(\d{1,5})([a-zA-Z])?(?:-\d{1,5})?(?:[\s,]+(.*))?$/i,
   );
   if (unitWordMatch) {
     const unit = Number.parseInt(unitWordMatch[1], 10);
@@ -238,9 +238,9 @@ export function parseAddressQuery(input: string): ParsedAddressQuery {
     };
   }
 
-  // Case 2: "2/14B ...", "14B ...", "14-16 ...", or "14"
+  // Case 2: "2/14B ...", "1205/180 ...", "14B ...", "14-16 ...", or "14"
   const leadingNumMatch = trimmed.match(
-    /^(?:(\d{1,3})\s*\/\s*)?(\d{1,5})([a-zA-Z])?(?:-\d{1,5})?(?:$|[\s,]+(.*))$/,
+    /^(?:(\d{1,5})\s*\/\s*)?(\d{1,5})([a-zA-Z])?(?:-\d{1,5})?(?:$|[\s,]+(.*))$/,
   );
   if (leadingNumMatch) {
     const unit = leadingNumMatch[1]

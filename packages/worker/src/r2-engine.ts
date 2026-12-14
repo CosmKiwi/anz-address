@@ -16,6 +16,7 @@ import {
   type ReverseGeocodeMatch,
 } from "@cosmkiwi/nz-address";
 import type { R2Bucket } from "./env.js";
+import { isWithinDatasetBbox, type DatasetBbox } from "./datasets.js";
 
 export const DEFAULT_MANIFEST_TTL_MS = 5 * 60 * 1000;
 
@@ -27,10 +28,10 @@ export interface IsolateIndexState {
   checkedAt: number;
 }
 
-// Persists across warm Cloudflare Worker requests in the same isolate (~1.9 MB).
-// Each in-flight request holds its own immutable IsolateIndexState reference for its lifetime.
-let isolateCache: IsolateIndexState | null = null;
-let initPromise: Promise<IsolateIndexState> | null = null;
+// Persists across warm Cloudflare Worker requests in the same isolate, keyed by R2 prefix
+// (e.g. "v1" for NZ ~2 MB, "au/v1" for AU ~11.2 MB) so each country lazy-loads independently.
+const isolateCaches = new Map<string, IsolateIndexState>();
+const initPromises = new Map<string, Promise<IsolateIndexState>>();
 
 export interface EdgeSearchResponse {
   query: string;
@@ -73,19 +74,17 @@ export async function getIsolateIndex(
   ttlMs = DEFAULT_MANIFEST_TTL_MS,
 ): Promise<{ state: IsolateIndexState; coldStart: boolean; initMs: number }> {
   const now = Date.now();
-  if (
-    isolateCache &&
-    isolateCache.prefix === prefix &&
-    now - isolateCache.checkedAt < ttlMs
-  ) {
-    return { state: isolateCache, coldStart: false, initMs: 0 };
+  const cached = isolateCaches.get(prefix);
+  if (cached && now - cached.checkedAt < ttlMs) {
+    return { state: cached, coldStart: false, initMs: 0 };
   }
 
   const t0 = performance.now();
-  const hadCache = isolateCache !== null && isolateCache.prefix === prefix;
+  const hadCache = cached !== undefined;
 
-  if (!initPromise) {
-    initPromise = (async () => {
+  let pending = initPromises.get(prefix);
+  if (!pending) {
+    pending = (async () => {
       const rootKey = (name: string) => (prefix ? `${prefix}/${name}` : name);
       const manObj = await bucket.get(rootKey("manifest.json"));
       if (!manObj) {
@@ -99,13 +98,11 @@ export async function getIsolateIndex(
       const artifactPrefix = resolveArtifactPrefix(prefix, manifest);
 
       // If manifest still points to the same immutable snapshot, refresh TTL without re-reading .bin files
-      if (
-        isolateCache &&
-        isolateCache.prefix === prefix &&
-        isolateCache.artifactPrefix === artifactPrefix
-      ) {
-        isolateCache = { ...isolateCache, manifest, checkedAt: Date.now() };
-        return isolateCache;
+      const current = isolateCaches.get(prefix);
+      if (current && current.artifactPrefix === artifactPrefix) {
+        const refreshed = { ...current, manifest, checkedAt: Date.now() };
+        isolateCaches.set(prefix, refreshed);
+        return refreshed;
       }
 
       const binKey = (name: string) =>
@@ -120,7 +117,7 @@ export async function getIsolateIndex(
 
       if (!roadObj || !corrObj || !subObj || !strObj) {
         throw new Error(
-          `Missing NZ address binary artifacts in R2 under prefix "${artifactPrefix}"`,
+          `Missing address binary artifacts in R2 under prefix "${artifactPrefix}"`,
         );
       }
 
@@ -145,14 +142,15 @@ export async function getIsolateIndex(
         manifest,
         checkedAt: Date.now(),
       };
-      isolateCache = state;
+      isolateCaches.set(prefix, state);
       return state;
     })().finally(() => {
-      initPromise = null;
+      initPromises.delete(prefix);
     });
+    initPromises.set(prefix, pending);
   }
 
-  const state = await initPromise;
+  const state = await pending;
   return {
     state,
     coldStart: !hadCache,
@@ -315,8 +313,8 @@ export async function edgeSearch(
 }
 
 export function resetIsolateCache() {
-  isolateCache = null;
-  initPromise = null;
+  isolateCaches.clear();
+  initPromises.clear();
 }
 
 export interface EdgeReverseGeocodeResponse {
@@ -343,6 +341,7 @@ export async function edgeReverseGeocode(
   probeCorridors = 5,
   maxDistanceMeters = 5000,
   ttlMs = DEFAULT_MANIFEST_TTL_MS,
+  bbox?: DatasetBbox,
 ): Promise<EdgeReverseGeocodeResponse> {
   if (!isValidWgs84(lat, lon)) {
     throw new RangeError(
@@ -351,7 +350,10 @@ export async function edgeReverseGeocode(
   }
 
   // Short-circuit obviously out-of-region coordinates with 0 R2 reads
-  if (!isWithinNzBbox(lat, lon)) {
+  const inBounds = bbox
+    ? isWithinDatasetBbox(lat, lon, bbox)
+    : isWithinNzBbox(lat, lon);
+  if (!inBounds) {
     return {
       lat,
       lon,
