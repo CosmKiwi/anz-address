@@ -5,6 +5,8 @@ export type LocalityFormat = "suburb_city" | "suburb_state_postcode";
 
 export interface CountryProfile {
   country: CountryCode;
+  source: string;
+  license: string;
   localityFormat: LocalityFormat;
   lonMin: number;
   lonSpan: number;
@@ -83,6 +85,8 @@ mail by reference to a secondary source of information.
 
 export const NZ_PROFILE: CountryProfile = {
   country: "NZ",
+  source: "LINZ",
+  license: "CC-BY-4.0",
   localityFormat: "suburb_city",
   lonMin: 166.0,
   lonSpan: 18.0, // 166..184° wrapped (includes Chatham Islands across 180°)
@@ -95,6 +99,8 @@ export const NZ_PROFILE: CountryProfile = {
 
 export const AU_PROFILE: CountryProfile = {
   country: "AU",
+  source: "G-NAF",
+  license: "CC-BY-4.0-GNAF-EULA",
   localityFormat: "suburb_state_postcode",
   lonMin: 96.0,
   lonSpan: 72.0, // 96..168° (includes mainland, Tasmania & external territories)

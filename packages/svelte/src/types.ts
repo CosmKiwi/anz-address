@@ -41,6 +41,12 @@ export interface AddressCompleteProps {
   id?: string;
   /** Optional HTML name for form submission. */
   name?: string;
+  /**
+   * Show subtle LINZ attribution & dataset version info footer in the dropdown (default true).
+   * Setting this to `false` only hides the built-in visual footer — applications must still
+   * satisfy LINZ CC BY 4.0 attribution obligations (e.g. via your app footer or `client.metadata`).
+   */
+  showAttribution?: boolean;
   /** Fired when a full address (with exact lat/lon) is selected. */
   onSelect?: (address: ResolvedAddress) => void;
   /** Optional telemetry callback for benchmarking latency & Range bytes. */

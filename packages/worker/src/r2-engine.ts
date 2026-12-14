@@ -35,6 +35,8 @@ let initPromise: Promise<IsolateIndexState> | null = null;
 export interface EdgeSearchResponse {
   query: string;
   parsed: ParsedAddressQuery;
+  /** Active LINZ dataset version from manifest.json (e.g. "2026-12-14-LINZ"). */
+  datasetVersion?: string;
   /** Authoritative boolean: true ONLY when road is exact/normalized AND requested house/unit number matched verbatim. */
   exactMatch: boolean;
   roadMatchType: MatchType;
@@ -292,6 +294,9 @@ export async function edgeSearch(
   return {
     query,
     parsed,
+    ...(typeof state.manifest.data_version === "string"
+      ? { datasetVersion: state.manifest.data_version }
+      : {}),
     exactMatch,
     roadMatchType,
     numberMatchType,

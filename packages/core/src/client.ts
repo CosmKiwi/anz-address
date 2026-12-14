@@ -10,6 +10,7 @@ import { BinaryIndexReader, validateManifest } from "./reader.js";
 import type {
   AddressLeaf,
   CorridorResult,
+  DatasetMetadata,
   LoadNumbersResult,
   NZAddressOptions,
   ReverseGeocodeMatch,
@@ -25,6 +26,7 @@ export class NZAddressSearch {
   private cdnUrl: string;
   private artifactBaseUrl: string;
   private reader: BinaryIndexReader | null = null;
+  private manifestData: Record<string, unknown> | null = null;
   private preloadedNumbers: ArrayBuffer | null = null;
   private initPromise: Promise<void> | null = null;
   private leafCache = new Map<number, AddressLeaf[]>();
@@ -41,12 +43,52 @@ export class NZAddressSearch {
         options.buffers.strings,
         options.buffers.manifest,
       );
+      this.manifestData =
+        (options.buffers.manifest as Record<string, unknown>) || null;
       this.preloadedNumbers = options.buffers.numbers || null;
     }
   }
 
   get isReady(): boolean {
     return this.reader !== null;
+  }
+
+  /** Loaded dataset version from manifest.json (e.g. "2026-12-14-LINZ"), if initialized. */
+  get datasetVersion(): string | undefined {
+    const v = this.manifestData?.data_version;
+    return typeof v === "string" ? v : undefined;
+  }
+
+  /** Loaded binary schema version from manifest.json (e.g. "4.0"), if initialized. */
+  get schemaVersion(): string | undefined {
+    const v = this.manifestData?.version;
+    return typeof v === "string" ? v : undefined;
+  }
+
+  /** Programmatic dataset & licensing metadata from the active manifest.json (null before init). */
+  get metadata(): DatasetMetadata | null {
+    const m = this.manifestData;
+    if (!m) return null;
+    const country = typeof m.country === "string" ? m.country : "NZ";
+    return {
+      schemaVersion: String(m.version ?? ""),
+      datasetVersion:
+        typeof m.data_version === "string" ? m.data_version : "unknown",
+      ...(typeof m.artifact_prefix === "string"
+        ? { artifactPrefix: m.artifact_prefix }
+        : {}),
+      country,
+      source:
+        typeof m.source === "string"
+          ? m.source
+          : country === "AU"
+            ? "G-NAF"
+            : "LINZ",
+      license: typeof m.license === "string" ? m.license : "CC-BY-4.0",
+      ...(typeof m.created_at === "string" ? { createdAt: m.created_at } : {}),
+      addressCount:
+        typeof m.addresses_count === "number" ? m.addresses_count : 0,
+    };
   }
 
   async init(): Promise<void> {
@@ -90,6 +132,7 @@ export class NZAddressSearch {
         }),
       ]);
 
+      this.manifestData = manifest;
       this.reader = new BinaryIndexReader(
         roadNames,
         corridors,

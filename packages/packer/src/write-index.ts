@@ -435,6 +435,8 @@ export function writeBinaryIndex(
   const manifest: Record<string, unknown> = {
     version: "4.0",
     country: profile.country,
+    source: profile.source,
+    license: profile.license,
     locality_format: profile.localityFormat,
     created_at: now.toISOString(),
     data_version: options.dataVersion || defaultDataVersion,
@@ -484,6 +486,8 @@ export function writeBinaryIndex(
             [options.parquetMeta.file]: {
               bytes: options.parquetMeta.bytes,
               sha256: options.parquetMeta.sha256,
+              format: "parquet",
+              compression: "zstd",
             },
           }
         : {}),

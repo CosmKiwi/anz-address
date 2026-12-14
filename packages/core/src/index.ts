@@ -23,6 +23,7 @@ export { fetchByteRange } from "./range.js";
 export type {
   AddressLeaf,
   CorridorResult,
+  DatasetMetadata,
   LeafMatchResult,
   LoadNumbersResult,
   LocalityFormat,

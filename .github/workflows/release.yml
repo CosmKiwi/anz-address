@@ -157,3 +157,18 @@ jobs:
               npm publish "${TGZ}" --access public --provenance --tag "${DIST_TAG}"
             fi
           done
+
+      - name: Upload standalone Web Component bundle to R2
+        if: steps.meta.outputs.dry_run != 'true' && secrets.R2_ENDPOINT != ''
+        env:
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: bun run scripts/upload_bundle_r2.ts ./packages/web-component/dist/nz-address-search.bundle.js
+
+      - name: Deploy Cloudflare Worker
+        if: steps.meta.outputs.dry_run != 'true' && secrets.CLOUDFLARE_API_TOKEN != ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: bun run --filter @cosmkiwi/nz-address-worker deploy

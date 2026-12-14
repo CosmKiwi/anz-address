@@ -18,5 +18,11 @@
   "vars": {
     "BASE_PATH": "/nz-address",
     "R2_PREFIX": "v1"
+  },
+  "observability": {
+    "logs": {
+      "enabled": true,
+      "invocation_logs": true
+    }
   }
 }
