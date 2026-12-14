@@ -17,7 +17,7 @@ import {
   haversineMeters,
 } from "../packages/core/dist/index.js";
 
-const csvPath = path.resolve(process.argv[2] || "./data/nz-addresses.csv");
+const csvPath = path.resolve(process.argv[2] || "./data/linz/nz-addresses.csv");
 const indexDir = path.resolve(process.argv[3] || "./search_index");
 
 function toTitleCase(str: string): string {

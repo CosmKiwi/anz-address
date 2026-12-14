@@ -140,18 +140,22 @@ export function writeBinaryIndex(
       runEnd++;
     }
 
-    const displayRoadName = colRoadName.getOrEmpty(runStart);
-    let searchKey = foldCache.get(displayRoadName);
+    const rawRoadName = colRoadName.getOrEmpty(runStart);
+    const displayRoadName =
+      profile.country === "AU" ? toTitleCase(rawRoadName) : rawRoadName;
+    let searchKey = foldCache.get(rawRoadName);
     if (searchKey === undefined) {
-      searchKey = foldSearchKey(displayRoadName);
-      foldCache.set(displayRoadName, searchKey);
+      searchKey = foldSearchKey(rawRoadName);
+      foldCache.set(rawRoadName, searchKey);
     }
 
     if (searchKey) {
-      const suburbStr = colSuburb.getOrEmpty(runStart);
+      const rawSuburbStr = colSuburb.getOrEmpty(runStart);
+      const suburbStr =
+        profile.country === "AU" ? toTitleCase(rawSuburbStr) : rawSuburbStr;
       const cityStr = colCityOrState.getOrEmpty(runStart);
       const taStr = colTa.getOrEmpty(runStart);
-      const subKey = `${suburbStr}:${cityStr}:${taStr}`.toLowerCase();
+      const subKey = `${rawSuburbStr}:${cityStr}:${taStr}`.toLowerCase();
 
       let subMeta = suburbMap.get(subKey);
       if (!subMeta) {

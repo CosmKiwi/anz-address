@@ -10,6 +10,7 @@ import {
   fetchByteRange,
   validateManifest,
 } from "../packages/core/dist/index.js";
+import type { R2Bucket } from "../packages/worker/src/env.js";
 import worker from "../packages/worker/src/index.js";
 import {
   edgeSearch,
@@ -448,6 +449,176 @@ const baseManifest = JSON.parse(
   assert(rMissing.status === 404, `Missing active Parquet must return 404, got ${rMissing.status}`);
 
   console.log("✅ 7. Atomic Parquet routing, Range 206 (PAR1), old prefix access & missing-404: PASS");
+}
+
+// --- 8. Multi-Country AU + NZ Worker routing, MCP parity, atomic AU Parquet & strict isolation ---
+{
+  resetIsolateCache();
+  let r2Reads = 0;
+  const AU_INDEX_DIR = path.resolve("search_index_au");
+  const hasLocalAu = await fs
+    .access(path.join(AU_INDEX_DIR, "manifest.json"))
+    .then(() => true)
+    .catch(() => false);
+
+  const dualBucket: R2Bucket = {
+    async head(key: string) {
+      r2Reads++;
+      const isAu = key.startsWith("au/");
+      const baseDir = isAu ? AU_INDEX_DIR : INDEX_DIR;
+      const name = key.split("/").pop()!;
+      const fp = path.join(baseDir, name);
+      try {
+        const st = await fs.stat(fp);
+        return { key, size: st.size, etag: `"${name}-${st.size}"` };
+      } catch {
+        return null;
+      }
+    },
+    async get(key: string, opts?: { range?: { offset?: number; length?: number } }) {
+      r2Reads++;
+      const isAu = key.startsWith("au/");
+      const baseDir = isAu ? AU_INDEX_DIR : INDEX_DIR;
+      const name = key.split("/").pop()!;
+      const fp = path.join(baseDir, name);
+      try {
+        let buf: Buffer;
+        if (opts?.range?.offset !== undefined && opts?.range?.length !== undefined) {
+          buf = Buffer.allocUnsafe(opts.range.length);
+          const fh = await fs.open(fp, "r");
+          try {
+            await fh.read(buf, 0, opts.range.length, opts.range.offset);
+          } finally {
+            await fh.close();
+          }
+        } else {
+          buf = await fs.readFile(fp);
+        }
+        const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
+        return {
+          key,
+          size: buf.byteLength,
+          body: new ReadableStream({
+            start(c) {
+              c.enqueue(new Uint8Array(ab));
+              c.close();
+            },
+          }),
+          async arrayBuffer() { return ab; },
+          async text() { return new TextDecoder().decode(ab); },
+          async json<T>() { return JSON.parse(new TextDecoder().decode(ab)) as T; },
+        };
+      } catch {
+        return null;
+      }
+    },
+  };
+
+  const env = { ADDRESS_BUCKET: dualBucket, BASE_PATH: "/nz-address", R2_PREFIX: "v1" };
+
+  // 8a. AU landing page & redirect + G-NAF attribution
+  const rRedir = await worker.fetch(new Request("https://cosm.kiwi/au-address"), env);
+  assert(rRedir.status === 301 && rRedir.headers.get("location") === "https://cosm.kiwi/au-address/", "Expected 301 redirect for /au-address");
+  const rHtml = await worker.fetch(new Request("https://cosm.kiwi/au-address/"), env);
+  const html = await rHtml.text();
+  assert(rHtml.status === 200 && html.includes("G-NAF © Geoscape Australia") && html.includes("au-addresses.parquet"), "AU demo page must include G-NAF attribution & au-addresses.parquet");
+
+  // 8b. Strict country data-file isolation
+  const rCross1 = await worker.fetch(new Request("https://cosm.kiwi/nz-address/data/au-addresses.parquet"), env);
+  const rCross2 = await worker.fetch(new Request("https://cosm.kiwi/au-address/data/nz-addresses.parquet"), env);
+  assert(rCross1.status === 404 && rCross2.status === 404, "Cross-country Parquet filenames must return 404");
+
+  // 8c. AU MCP tools/list & unknown NZ tool isolation
+  const rList = await worker.fetch(
+    new Request("https://cosm.kiwi/au-address/mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    }),
+    env,
+  );
+  const listJson = (await rList.json()) as any;
+  const toolNames = (listJson.result?.tools || []).map((t: any) => t.name);
+  assert(
+    toolNames.includes("au_address_search") &&
+      toolNames.includes("au_address_geocode") &&
+      toolNames.includes("au_address_reverse_geocode"),
+    `AU MCP must expose au_address_* tools, got ${JSON.stringify(toolNames)}`,
+  );
+  const rWrongTool = await worker.fetch(
+    new Request("https://cosm.kiwi/au-address/mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: "nz_address_search", arguments: { query: "55 Cable St" } },
+      }),
+    }),
+    env,
+  );
+  assert(rWrongTool.status === 404, "NZ MCP tool must be rejected on /au-address/mcp");
+
+  // 8d. Offshore NZ coordinate on /au-address/api/reverse -> outOfCoverage=true with 0 R2 reads
+  r2Reads = 0;
+  const rOffshore = await worker.fetch(
+    new Request("https://cosm.kiwi/au-address/api/reverse?lat=-41.290659&lon=174.78167"),
+    env,
+  );
+  const offJson = (await rOffshore.json()) as any;
+  assert(rOffshore.status === 200 && offJson.outOfCoverage === true && r2Reads === 0, "Wellington must be outOfCoverage with 0 R2 reads on AU endpoint");
+
+  // 8e. Full live multi-country isolate test when local search_index_au is present
+  if (hasLocalAu) {
+    const rAuSearch = await worker.fetch(
+      new Request("https://cosm.kiwi/au-address/api/search?q=100+George+Street+The+Rocks"),
+      env,
+    );
+    const auSearch = (await rAuSearch.json()) as any;
+    assert(auSearch.exactMatch === true && auSearch.addresses[0]?.fullAddress === "100 George Street, The Rocks NSW 2000", `Unexpected AU search result: ${JSON.stringify(auSearch.addresses?.[0])}`);
+
+    const rAuRev = await worker.fetch(
+      new Request("https://cosm.kiwi/au-address/api/reverse?lat=-35.3082&lon=149.1244&limit=1"),
+      env,
+    );
+    const auRev = (await rAuRev.json()) as any;
+    assert(auRev.matches?.[0]?.distanceMeters < 500, `Unexpected AU reverse result: ${JSON.stringify(auRev)}`);
+
+    const rAuPq = await worker.fetch(
+      new Request("https://cosm.kiwi/au-address/data/au-addresses.parquet", {
+        headers: { Range: "bytes=0-3" },
+      }),
+      env,
+    );
+    assert(rAuPq.status === 206 && new TextDecoder().decode(await rAuPq.arrayBuffer()) === "PAR1", "AU Parquet Range 206 PAR1 failed");
+
+    const rAuMcp = await worker.fetch(
+      new Request("https://cosm.kiwi/au-address/mcp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 3,
+          method: "tools/call",
+          params: { name: "au_address_geocode", arguments: { address: "100 King William Street Adelaide" } },
+        }),
+      }),
+      env,
+    );
+    const auMcp = (await rAuMcp.json()) as any;
+    assert(auMcp.result?.structuredContent?.exactMatch === true, "AU MCP geocode must match 100 King William Street Adelaide");
+
+    // Verify NZ still resolves cleanly on the exact same Worker isolate with zero cache pollution
+    const rNzSearch = await worker.fetch(
+      new Request("https://cosm.kiwi/nz-address/api/search?q=55+Cable+Street+Wellington"),
+      env,
+    );
+    const nzSearch = (await rNzSearch.json()) as any;
+    assert(nzSearch.exactMatch === true && nzSearch.addresses[0]?.suburb === "Te Aro", "NZ search must remain isolated & accurate on shared Worker isolate");
+  }
+
+  console.log(`✅ 8. Multi-country AU + NZ Worker routing, MCP parity, atomic AU Parquet & isolation${hasLocalAu ? " (incl. live 16.15M AU index)" : ""}: PASS`);
 }
 
 console.log("\n🎉 All production-hardening regression tests passed.");

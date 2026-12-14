@@ -1,12 +1,43 @@
-export function renderDemoHtml(basePath: string): string {
-  const cleanBase = basePath.replace(/\/$/, "");
+import { buildDatasetConfigs, type DatasetConfig } from "./datasets.js";
+
+export function renderDemoHtml(datasetOrBasePath: DatasetConfig | string): string {
+  const dataset: DatasetConfig =
+    typeof datasetOrBasePath === "string"
+      ? {
+          ...buildDatasetConfigs({}).nz,
+          basePath: datasetOrBasePath.replace(/\/$/, ""),
+        }
+      : datasetOrBasePath;
+  const cleanBase = dataset.basePath.replace(/\/$/, "");
+  const d = dataset.demo;
+  const isAu = dataset.country === "AU";
+  const otherLink = isAu
+    ? `<a href="/nz-address/" style="color:#2563eb;text-decoration:none;font-weight:600;">Switch to NZ (&rarr;)</a>`
+    : `<a href="/au-address/" style="color:#2563eb;text-decoration:none;font-weight:600;">Try AU G-NAF (&rarr;)</a>`;
+  const presetButtons = d.presets
+    .map(
+      (p) =>
+        `<button type="button" class="btn-ghost" data-lat="${p.lat}" data-lon="${p.lon}">${p.label}</button>`,
+    )
+    .join("\n            ");
+  const tier1Attrs =
+    d.tier1Mode === "edge"
+      ? `mode="edge"\n            api-url="${cleanBase}"`
+      : `cdn-url="${cleanBase}/data"`;
+  const parquetSortOrder = isAu
+    ? "state, locality, street_name, number_first"
+    : "territorial_authority, suburb_locality, road_name, address_number";
+  const pqFile = dataset.parquetFile;
+  const mcpPrefix = dataset.mcpToolPrefix;
+  const curlSearchQuery = encodeURIComponent(d.mcpExactQuery).replace(/%20/g, "+");
+
   return `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232563eb'/%3E%3Cpath d='M16 6a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z' fill='%23fff'/%3E%3C/svg%3E" />
-    <title>NZ Address — Local-First, Edge &amp; MCP | cosm.kiwi</title>
+    <title>${d.title}</title>
     <style>
       :root {
         --bg: #f8fafc;
@@ -285,11 +316,13 @@ export function renderDemoHtml(basePath: string): string {
   <body>
     <main>
       <header>
-        <h1>@cosmkiwi/nz-address</h1>
+        <div style="display:flex;align-items:baseline;justify-content:space-between;gap:1rem;flex-wrap:wrap;">
+          <h1>${d.heading}</h1>
+          <span style="font-size:0.88rem;">${otherLink}</span>
+        </div>
         <p>
-          Zero-API-key New Zealand address infrastructure — 2.43M+ LINZ addresses packed into static binary
-          files (~2.0 MB street index + <code>numbers.bin</code>) and open Zstd Parquet on Cloudflare R2. Test the
-          <strong>Local Client</strong>, <strong>Edge REST API</strong>, <strong>Reverse Geocoder</strong>,
+          ${d.tagline} Test the
+          <strong>Web Component</strong>, <strong>Edge REST API</strong>, <strong>Reverse Geocoder</strong>,
           <strong>MCP Server</strong>, and <strong>Open Parquet Dataset</strong> live below.
         </p>
         <div id="live-meta" class="meta-bar">
@@ -299,14 +332,14 @@ export function renderDemoHtml(basePath: string): string {
 
       <div class="grid">
         <section class="card">
-          <h2>Tier 1: Local Client + HTTP 206 Range</h2>
+          <h2>${isAu ? "Tier 1: Web Component (Edge Mode)" : "Tier 1: Local Client + HTTP 206 Range"}</h2>
           <p class="subtitle">
-            <code>&lt;nz-address-search&gt;</code> lazy-loads the ~1.9 MB index once, searches locally in &lt;0.5 ms, and Range-fetches ~600 B on select.
+            ${d.tier1Subtitle}
           </p>
           <nz-address-search
             id="local-search"
-            cdn-url="${cleanBase}/data"
-            placeholder="Enter a New Zealand address..."
+            ${tier1Attrs}
+            placeholder="${d.placeholder}"
           ></nz-address-search>
           <div id="local-selected" class="telemetry">Select an address to see coordinates &amp; telemetry.</div>
         </section>
@@ -323,7 +356,7 @@ export function renderDemoHtml(basePath: string): string {
                 type="text"
                 autocomplete="off"
                 spellcheck="false"
-                placeholder="Enter a New Zealand address..."
+                placeholder="${d.placeholder}"
               />
               <button id="edge-clear" type="button" class="edge-clear" aria-label="Clear address" hidden>&times;</button>
             </div>
@@ -337,18 +370,15 @@ export function renderDemoHtml(basePath: string): string {
         <section class="card">
           <h2>Reverse Geocoder (<code>GET ${cleanBase}/api/reverse</code>)</h2>
           <p class="subtitle">
-            WGS84 <code>(lat, lon)</code> &rarr; nearest LINZ address points by straight-line Haversine distance in metres.
+            WGS84 <code>(lat, lon)</code> &rarr; nearest ${dataset.mcpSourceLabel} address points by straight-line Haversine distance in metres.
           </p>
           <div class="row">
-            <input id="rev-lat" class="text-input" type="number" step="any" value="-41.290659" aria-label="Latitude" placeholder="Latitude" />
-            <input id="rev-lon" class="text-input" type="number" step="any" value="174.78167" aria-label="Longitude" placeholder="Longitude" />
+            <input id="rev-lat" class="text-input" type="number" step="any" value="${d.defaultReverseLat}" aria-label="Latitude" placeholder="Latitude" />
+            <input id="rev-lon" class="text-input" type="number" step="any" value="${d.defaultReverseLon}" aria-label="Longitude" placeholder="Longitude" />
             <button id="rev-go" type="button" class="btn">Lookup</button>
           </div>
           <div class="presets">
-            <button type="button" class="btn-ghost" data-lat="-41.290659" data-lon="174.78167">Te Papa</button>
-            <button type="button" class="btn-ghost" data-lat="-41.2784" data-lon="174.7767">Parliament</button>
-            <button type="button" class="btn-ghost" data-lat="-36.84846" data-lon="174.76219">Sky Tower</button>
-            <button type="button" class="btn-ghost" data-lat="-33.8688" data-lon="151.2093">Sydney (0 R2 reads)</button>
+            ${presetButtons}
             <button type="button" class="btn-ghost" id="rev-geo">Use my location</button>
           </div>
           <div id="rev-results" class="results"></div>
@@ -358,7 +388,7 @@ export function renderDemoHtml(basePath: string): string {
         <section class="card">
           <h2>MCP Server Tester (<code>POST ${cleanBase}/mcp</code>)</h2>
           <p class="subtitle">
-            Live JSON-RPC 2.0 calls against the Worker MCP endpoint (<code>nz_address_search</code>, <code>nz_address_geocode</code>, <code>nz_address_reverse_geocode</code>).
+            Live JSON-RPC 2.0 calls against the Worker MCP endpoint (<code>${mcpPrefix}_search</code>, <code>${mcpPrefix}_geocode</code>, <code>${mcpPrefix}_reverse_geocode</code>).
           </p>
           <div class="presets" style="margin-top:0; margin-bottom:0.65rem;">
             <button type="button" class="btn-ghost" data-mcp="list">tools/list</button>
@@ -375,51 +405,53 @@ export function renderDemoHtml(basePath: string): string {
       <section class="card">
         <h2>Open Zstd Parquet Dataset (Remote HTTP 206 Range)</h2>
         <p class="subtitle">
-          Query all 2.43M+ current LINZ NZ addresses directly over HTTPS with row-group pruning (sorted by
-          <code>territorial_authority, suburb_locality, road_name, address_number</code>) — zero LINZ API key required.
+          Query all ${dataset.mcpSourceLabel} ${dataset.country} addresses directly over HTTPS with row-group pruning (sorted by
+          <code>${parquetSortOrder}</code>) — zero API key required.
         </p>
         <div id="parquet-meta" class="telemetry">Loading Parquet size, SHA-256 &amp; freshness metadata from /api/health...</div>
         <pre><code># Fixed latest Parquet URL (atomically pinned to active manifest.json)
-https://cosm.kiwi${cleanBase}/data/nz-addresses.parquet
+https://cosm.kiwi${cleanBase}/data/${pqFile}
 
 # Freshness &amp; integrity metadata (data_version, created_at, artifact_prefix, sha256, bytes)
 https://cosm.kiwi${cleanBase}/data/manifest.json
 
 # @cosmkiwi/bun-polars (remote HTTP Range scan)
-using lf = LazyFrame.scanParquet("https://cosm.kiwi${cleanBase}/data/nz-addresses.parquet");
-using df = lf.sql("SELECT COUNT(*) FROM self WHERE territorial_authority = 'Wellington City'").collect();
+using lf = LazyFrame.scanParquet("https://cosm.kiwi${cleanBase}/data/${pqFile}");
+using df = lf.sql("SELECT COUNT(*) FROM self WHERE ${d.parquetSampleWhere}").collect();
 
 # DuckDB
-SELECT COUNT(*) FROM read_parquet('https://cosm.kiwi${cleanBase}/data/nz-addresses.parquet')
-WHERE territorial_authority = 'Wellington City';
+SELECT COUNT(*) FROM read_parquet('https://cosm.kiwi${cleanBase}/data/${pqFile}')
+WHERE ${d.parquetSampleWhere};
 
 # Python Polars
-pl.scan_parquet("https://cosm.kiwi${cleanBase}/data/nz-addresses.parquet") \\
-  .filter(pl.col("territorial_authority") == "Wellington City").collect()</code></pre>
+pl.scan_parquet("https://cosm.kiwi${cleanBase}/data/${pqFile}") \\
+  .filter(${isAu ? `pl.col("state") == "NSW"` : `pl.col("territorial_authority") == "Wellington City"`}).collect()</code></pre>
       </section>
 
       <section class="card">
         <h2>Endpoints &amp; Integration</h2>
         <pre><code># Static binary R2 mirror (CORS + HTTP 206 Range + immutable versioned prefixes)
 https://cosm.kiwi${cleanBase}/data/manifest.json
-https://cosm.kiwi${cleanBase}/data/nz-addresses.parquet
+https://cosm.kiwi${cleanBase}/data/${pqFile}
 
 # Edge REST API (forward &amp; reverse geocode)
-curl "https://cosm.kiwi${cleanBase}/api/search?q=55+Cable+Street+Wellington"
-curl "https://cosm.kiwi${cleanBase}/api/reverse?lat=-41.290659&amp;lon=174.78167"
+curl "https://cosm.kiwi${cleanBase}/api/search?q=${curlSearchQuery}"
+curl "https://cosm.kiwi${cleanBase}/api/reverse?lat=${d.defaultReverseLat}&amp;lon=${d.defaultReverseLon}"
 
-# MCP Server (JSON-RPC 2.0: nz_address_search, nz_address_geocode, nz_address_reverse_geocode)
+# MCP Server (JSON-RPC 2.0: ${mcpPrefix}_search, ${mcpPrefix}_geocode, ${mcpPrefix}_reverse_geocode)
 POST https://cosm.kiwi${cleanBase}/mcp</code></pre>
       </section>
 
       <footer>
-        Code: MIT License &middot; Address Data: LINZ Data Service (NZ Addresses, Layer 123113), CC BY 4.0 Crown Copyright.
+        ${d.footerAttribution}
       </footer>
     </main>
 
     <script type="module" src="${cleanBase}/nz-address-search.bundle.js"></script>
     <script type="module">
       const BASE = "${cleanBase}";
+      const PARQUET_FILE = "${pqFile}";
+      const COUNTRY_LABEL = "${dataset.country}";
 
       // --- Live Version & Parquet Freshness Metadata ---
       (async () => {
@@ -432,15 +464,16 @@ POST https://cosm.kiwi${cleanBase}/mcp</code></pre>
           if (!res.ok || !m) throw new Error("Unavailable");
           const updated = m.created_at ? m.created_at.slice(0, 10) : "unknown";
           const pills = [
+            \`Country: \${m.country || COUNTRY_LABEL}\`,
             \`Schema: v\${m.version}\`,
-            \`Dataset: \${m.data_version || "LINZ"}\`,
+            \`Dataset: \${m.data_version || "${dataset.mcpSourceLabel}"}\`,
             \`Snapshot: \${m.artifact_prefix || "latest"}\`,
             \`Addresses: \${Number(m.addresses_count || 0).toLocaleString()}\`,
             \`Updated: \${updated}\`,
           ];
           metaBar.innerHTML = pills.map((p) => \`<span class="meta-pill">\${p}</span>\`).join("");
 
-          const pq = m.files?.["nz-addresses.parquet"];
+          const pq = m.files?.[PARQUET_FILE];
           if (pq) {
             const mb = (pq.bytes / 1024 / 1024).toFixed(2);
             pqMeta.textContent = \`Active Parquet: \${mb} MB (Zstd) | Dataset: \${m.data_version} | Updated: \${m.created_at} | SHA-256: \${pq.sha256.slice(0, 16)}...\`;
@@ -456,6 +489,7 @@ POST https://cosm.kiwi${cleanBase}/mcp</code></pre>
       // --- Tier 1: Local Client ---
       const localEl = document.getElementById("local-search");
       const localOut = document.getElementById("local-selected");
+      let lastStage1 = "";
       let lastRange = "";
 
       localEl.addEventListener("telemetry", (e) => {
@@ -465,13 +499,15 @@ POST https://cosm.kiwi${cleanBase}/mcp</code></pre>
             ? "Range: cache hit (0 B)"
             : \`Range: \${t.byteLength} B in \${t.durationMs.toFixed(2)} ms\`;
         } else if (t.stage === "corridor-search") {
-          localOut.textContent = \`Stage 1: \${t.durationMs.toFixed(2)} ms (\${t.resultCount} corridors) | \${lastRange || "no Range yet"}\`;
+          lastStage1 = \`Stage1: \${t.durationMs.toFixed(2)} ms (\${t.resultCount} corridors)\`;
+          localOut.textContent = \`\${lastStage1} | \${lastRange || "no Range yet"}\`;
         }
       });
 
       localEl.addEventListener("select", (e) => {
         const a = e.detail;
-        localOut.textContent = \`\${a.fullAddress}\\nCoords: \${a.lat}, \${a.lon} | \${lastRange}\`;
+        const stats = [lastStage1, lastRange].filter(Boolean).join(" | ");
+        localOut.textContent = \`Selected: \${a.fullAddress}\\nCoords: \${a.lat}, \${a.lon}\${stats ? \`\\n\${stats}\` : ""}\`;
       });
 
       // --- Tier 2: Edge Worker Search (Dropdown Autocomplete) ---
@@ -599,7 +635,7 @@ POST https://cosm.kiwi${cleanBase}/mcp</code></pre>
               edgeInput.value = opt.address.fullAddress;
               syncEdgeClear();
               closeEdgeDropdown();
-              edgeTelemetry.textContent = \`\${opt.address.fullAddress}\\nCoords: \${opt.address.lat}, \${opt.address.lon} | \${telemetrySummary}\`;
+              edgeTelemetry.textContent = \`Selected: \${opt.address.fullAddress}\\nCoords: \${opt.address.lat}, \${opt.address.lon}\\nFrom query "\${q}": \${telemetrySummary}\`;
             } else {
               const refined = \`\${formatStreet(opt.corridor)}, \${formatLocality(opt.corridor)}\`.trim();
               edgeInput.value = refined;
@@ -655,7 +691,7 @@ POST https://cosm.kiwi${cleanBase}/mcp</code></pre>
             .map((m) => \`<div class="item"><strong>\${m.address.fullAddress}</strong><span class="badge badge-ok">\${m.distanceMeters} m</span><small>\${m.address.lat}, \${m.address.lon}</small></div>\`)
             .join("");
         } else {
-          revResults.innerHTML = '<div class="item">No NZ addresses within coverage / 5 km radius.</div>';
+          revResults.innerHTML = \`<div class="item">No \${COUNTRY_LABEL} addresses within coverage / 5 km radius.</div>\`;
         }
       }
 
@@ -700,25 +736,25 @@ POST https://cosm.kiwi${cleanBase}/mcp</code></pre>
           jsonrpc: "2.0",
           id: 2,
           method: "tools/call",
-          params: { name: "nz_address_geocode", arguments: { address: "55 Cable St Wellington" } },
+          params: { name: "${mcpPrefix}_geocode", arguments: { address: "${d.mcpExactQuery}" } },
         },
         "geocode-fuzzy": {
           jsonrpc: "2.0",
           id: 3,
           method: "tools/call",
-          params: { name: "nz_address_geocode", arguments: { address: "55 Cabble St Wellington" } },
+          params: { name: "${mcpPrefix}_geocode", arguments: { address: "${d.mcpTypoQuery}" } },
         },
         "geocode-prefix": {
           jsonrpc: "2.0",
           id: 4,
           method: "tools/call",
-          params: { name: "nz_address_geocode", arguments: { address: "14 Oriental Parade Wellington" } },
+          params: { name: "${mcpPrefix}_geocode", arguments: { address: "${d.mcpPrefixQuery}" } },
         },
         reverse: {
           jsonrpc: "2.0",
           id: 5,
           method: "tools/call",
-          params: { name: "nz_address_reverse_geocode", arguments: { lat: -41.290659, lon: 174.78167, limit: 3 } },
+          params: { name: "${mcpPrefix}_reverse_geocode", arguments: { lat: ${d.defaultReverseLat}, lon: ${d.defaultReverseLon}, limit: 3 } },
         },
       };
 

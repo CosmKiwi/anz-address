@@ -2,6 +2,7 @@ node_modules/
 dist/
 data/
 search_index/
+search_index_au/
 *.bin
 *.csv
 *.parquet

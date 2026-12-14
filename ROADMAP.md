@@ -89,3 +89,7 @@ Enrich `nz-addresses.parquet` (and `v4.0` `geocodeMeta`) using pre-staged EPSG:4
    - End-to-end HTTPS benchmark comparing Local Client (HTTP 206 Range) vs Cloudflare Edge Worker vs commercial NZ/AU address APIs.
 3. **Optional Edge Spatial WASM:**
    - Evaluate `@cosmkiwi/edge-spatial-wasm` in the Worker if polygon/boundary lookup tools are added to the Edge REST API or MCP endpoint.
+4. **Demo UI & Component Polish:**
+   - Visual redesign of `https://cosm.kiwi/nz-address/` and switch the Tier 2 card from raw `<input>` to `<nz-address-search mode="edge">` so both tiers showcase the Web Component directly.
+   - Support an optional `fetch` option on `NZAddressOptions` so tests and custom storage backends (local fs, R2, S3) can inject a Range reader without overriding `globalThis.fetch`.
+   - **Zero-Clamping Corridor Bisection (`0` schema change):** In `write-index.ts`, spatially bisect ultra-long rural/outback corridors (`> 0.60°` span) into sub-corridor entries (`~0.05%` of corridors) and transparently re-combine matching `(roadName, typeId, suburbId)` segments in `core` (`searchRoads` + parallel `loadNumbers`), eliminating all `int16` coordinate clamping while keeping `numbers.bin` at `12 B/record` and improving highway reverse-geocode accuracy.

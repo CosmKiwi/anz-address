@@ -36,5 +36,5 @@ async function fetchLatestLinzAddresses(outputCsvPath: string) {
   );
 }
 
-const targetPath = process.argv[2] || "./data/nz-addresses.csv";
+const targetPath = process.argv[2] || "./data/linz/nz-addresses.csv";
 fetchLatestLinzAddresses(targetPath).catch(console.error);

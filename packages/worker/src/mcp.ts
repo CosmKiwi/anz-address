@@ -1,4 +1,5 @@
 import { isValidWgs84 } from "@cosmkiwi/nz-address";
+import { buildDatasetConfigs, type DatasetConfig } from "./datasets.js";
 import type { R2Bucket } from "./env.js";
 import { edgeReverseGeocode, edgeSearch } from "./r2-engine.js";
 
@@ -9,74 +10,74 @@ interface JsonRpcRequest {
   params?: Record<string, unknown>;
 }
 
-const MCP_SERVER_INFO = {
-  name: "nz-address-mcp",
-  version: "0.1.0",
-};
+function buildMcpTools(dataset: DatasetConfig) {
+  const p = dataset.mcpToolPrefix;
+  const country = dataset.mcpCountryLabel;
+  const source = dataset.mcpSourceLabel;
+  return [
+    {
+      name: `${p}_search`,
+      description: `Search ${country} street corridors and addresses (${source}) using static binary indexes and R2 byte-range reads.`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          query: {
+            type: "string",
+            description: `Partial or full ${country} address or street name.`,
+          },
+          limit: {
+            type: "number",
+            description:
+              "Maximum number of results to return (default 8, max 25).",
+          },
+        },
+        required: ["query"],
+      },
+    },
+    {
+      name: `${p}_geocode`,
+      description: `Geocode a ${country} street address to ${source} WGS84 coordinates. Check exactMatch (true only when both road and requested house/unit number matched verbatim) before auto-accepting; prefix, nearest, and fuzzy matches are suggestions.`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          address: {
+            type: "string",
+            description: `Full or partial ${country} street address including house or unit number.`,
+          },
+        },
+        required: ["address"],
+      },
+    },
+    {
+      name: `${p}_reverse_geocode`,
+      description: `Reverse geocode a WGS84 (lat, lon) coordinate to the nearest ${country} ${source} street address(es) with distance in metres.`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          lat: {
+            type: "number",
+            description: `WGS84 latitude (e.g. ${dataset.mcpExampleLat}).`,
+          },
+          lon: {
+            type: "number",
+            description: `WGS84 longitude (e.g. ${dataset.mcpExampleLon}).`,
+          },
+          limit: {
+            type: "number",
+            description:
+              "Maximum number of nearest addresses to return (default 5, max 25).",
+          },
+        },
+        required: ["lat", "lon"],
+      },
+    },
+  ];
+}
 
-const MCP_TOOLS = [
-  {
-    name: "nz_address_search",
-    description:
-      "Search New Zealand street corridors and addresses (2.43M LINZ addresses) using static binary indexes and R2 byte-range reads.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        query: {
-          type: "string",
-          description:
-            "Partial or full New Zealand address or street name.",
-        },
-        limit: {
-          type: "number",
-          description: "Maximum number of results to return (default 8, max 25).",
-        },
-      },
-      required: ["query"],
-    },
-  },
-  {
-    name: "nz_address_geocode",
-    description:
-      "Geocode a New Zealand street address to LINZ WGS84 coordinates. Check exactMatch (true only when both road and requested house/unit number matched verbatim) before auto-accepting; prefix, nearest, and fuzzy matches are suggestions.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        address: {
-          type: "string",
-          description:
-            "Full or partial New Zealand street address including house or unit number.",
-        },
-      },
-      required: ["address"],
-    },
-  },
-  {
-    name: "nz_address_reverse_geocode",
-    description:
-      "Reverse geocode a WGS84 (lat, lon) coordinate to the nearest New Zealand LINZ street address(es) with distance in metres.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        lat: {
-          type: "number",
-          description: "WGS84 latitude (e.g. -41.290659).",
-        },
-        lon: {
-          type: "number",
-          description: "WGS84 longitude (e.g. 174.78167).",
-        },
-        limit: {
-          type: "number",
-          description: "Maximum number of nearest addresses to return (default 5, max 25).",
-        },
-      },
-      required: ["lat", "lon"],
-    },
-  },
-];
-
-function jsonRpcResult(id: string | number | null | undefined, result: unknown) {
+function jsonRpcResult(
+  id: string | number | null | undefined,
+  result: unknown,
+) {
   return { jsonrpc: "2.0", id: id ?? null, result };
 }
 
@@ -93,8 +94,15 @@ const MAX_MCP_BODY_BYTES = 16_384;
 export async function handleMcpRequest(
   request: Request,
   bucket: R2Bucket,
-  prefix: string,
+  datasetOrPrefix: DatasetConfig | string,
 ): Promise<Response> {
+  const dataset: DatasetConfig =
+    typeof datasetOrPrefix === "string"
+      ? { ...buildDatasetConfigs({}).nz, r2Prefix: datasetOrPrefix }
+      : datasetOrPrefix;
+  const prefix = dataset.r2Prefix;
+  const toolPrefix = dataset.mcpToolPrefix;
+
   const contentLength = Number.parseInt(
     request.headers.get("content-length") || "",
     10,
@@ -129,7 +137,10 @@ export async function handleMcpRequest(
       jsonRpcResult(id, {
         protocolVersion: "2024-11-05",
         capabilities: { tools: {} },
-        serverInfo: MCP_SERVER_INFO,
+        serverInfo: {
+          name: dataset.mcpServerName,
+          version: "0.3.1",
+        },
       }),
     );
   }
@@ -139,14 +150,16 @@ export async function handleMcpRequest(
   }
 
   if (method === "tools/list") {
-    return Response.json(jsonRpcResult(id, { tools: MCP_TOOLS }));
+    return Response.json(
+      jsonRpcResult(id, { tools: buildMcpTools(dataset) }),
+    );
   }
 
   if (method === "tools/call") {
     const toolName = String(params?.name || "");
     const args = (params?.arguments || {}) as Record<string, unknown>;
 
-    if (toolName === "nz_address_search") {
+    if (toolName === `${toolPrefix}_search`) {
       const query = String(args.query || "").trim();
       const limit = Math.min(25, Math.max(1, Number(args.limit) || 8));
       if (!query) {
@@ -165,7 +178,7 @@ export async function handleMcpRequest(
       );
     }
 
-    if (toolName === "nz_address_geocode") {
+    if (toolName === `${toolPrefix}_geocode`) {
       const address = String(args.address || "").trim();
       if (!address) {
         return Response.json(
@@ -195,7 +208,7 @@ export async function handleMcpRequest(
       );
     }
 
-    if (toolName === "nz_address_reverse_geocode") {
+    if (toolName === `${toolPrefix}_reverse_geocode`) {
       if (!isValidWgs84(args.lat, args.lon)) {
         return Response.json(
           jsonRpcError(
@@ -210,7 +223,17 @@ export async function handleMcpRequest(
       const lon = args.lon as number;
       const limit = Math.min(25, Math.max(1, Number(args.limit) || 5));
 
-      const res = await edgeReverseGeocode(bucket, prefix, lat, lon, limit);
+      const res = await edgeReverseGeocode(
+        bucket,
+        prefix,
+        lat,
+        lon,
+        limit,
+        5,
+        5000,
+        undefined,
+        dataset.bbox,
+      );
       return Response.json(
         jsonRpcResult(id, {
           content: [{ type: "text", text: JSON.stringify(res, null, 2) }],

@@ -28,10 +28,7 @@ if (!endpoint || !accessKeyId || !secretAccessKey) {
 }
 
 const indexDir = path.resolve(process.argv[2] || "./search_index");
-const bundlePath = path.resolve(
-  process.argv[3] ||
-    "./packages/web-component/dist/nz-address-search.bundle.js",
-);
+const explicitBundlePath = process.argv[3] ? path.resolve(process.argv[3]) : null;
 
 const manifestPath = path.join(indexDir, "manifest.json");
 const manifestRaw = fs.readFileSync(manifestPath, "utf8");
@@ -39,6 +36,7 @@ const manifest = JSON.parse(manifestRaw) as {
   artifact_prefix?: string;
   created_at?: string;
   data_version?: string;
+  files?: Record<string, { bytes?: number; sha256?: string }>;
 };
 
 const artifactPrefix = manifest.artifact_prefix?.trim().replace(/^\/|\/$/g, "");
@@ -60,39 +58,43 @@ const s3 = new S3Client({
 const keyFor = (subPath: string) =>
   rootPrefix ? `${rootPrefix}/${subPath}` : subPath;
 
-const immutableFiles = [
-  { name: "road_names.bin", type: "application/octet-stream" },
-  { name: "corridors.bin", type: "application/octet-stream" },
-  { name: "suburbs.bin", type: "application/octet-stream" },
-  { name: "strings.bin", type: "application/octet-stream" },
-  { name: "numbers.bin", type: "application/octet-stream" },
-  { name: "LINZ_ATTRIBUTION.txt", type: "text/plain; charset=utf-8" },
-];
-
-const optionalParquetPath = path.join(indexDir, "nz-addresses.parquet");
-const hasParquet = fs.existsSync(optionalParquetPath);
-if (hasParquet) {
-  immutableFiles.push({
-    name: "nz-addresses.parquet",
-    type: "application/vnd.apache.parquet",
-  });
+function contentTypeFor(fileName: string): string {
+  if (fileName.endsWith(".parquet")) return "application/vnd.apache.parquet";
+  if (fileName.endsWith(".txt")) return "text/plain; charset=utf-8";
+  if (fileName.endsWith(".json")) return "application/json; charset=utf-8";
+  return "application/octet-stream";
 }
 
-// 1. Upload immutable binary artifacts under versioned prefix first
+const manifestFileNames = Object.keys(manifest.files ?? {});
+if (manifestFileNames.length === 0) {
+  console.error("❌ manifest.json contains no files to upload.");
+  process.exit(1);
+}
+
+const immutableFiles = manifestFileNames.map((name) => ({
+  name,
+  type: contentTypeFor(name),
+}));
+
+// 1. Upload immutable binary/Parquet/attribution artifacts under versioned prefix first
 console.log(
   `📤 Uploading immutable snapshot "${artifactPrefix}" to r2://${bucket}/${rootPrefix}/...`,
 );
 for (const { name, type } of immutableFiles) {
   const localPath = path.join(indexDir, name);
+  if (!fs.existsSync(localPath)) {
+    console.error(`❌ Missing local artifact listed in manifest.json: ${localPath}`);
+    process.exit(1);
+  }
   const key = keyFor(`${artifactPrefix}/${name}`);
-  const data = fs.readFileSync(localPath);
-  await s3.write(key, data, { type });
-  console.log(`   ✓ ${key} (${data.byteLength.toLocaleString()} B)`);
+  const file = Bun.file(localPath);
+  await s3.write(key, file, { type });
+  console.log(`   ✓ ${key} (${file.size.toLocaleString()} B)`);
 }
 
-if (fs.existsSync(bundlePath)) {
+if (explicitBundlePath && fs.existsSync(explicitBundlePath)) {
   const bundleKey = keyFor("nz-address-search.bundle.js");
-  const bundleData = fs.readFileSync(bundlePath);
+  const bundleData = fs.readFileSync(explicitBundlePath);
   await s3.write(bundleKey, bundleData, {
     type: "text/javascript; charset=utf-8",
   });
