@@ -77,9 +77,11 @@ assert(
 );
 
 // 3. Exact binary size parity with manifest counts
+const roadStride = manifest.road_name_entry_bytes as number;
+const numStride = manifest.number_entry_bytes as number;
 assert(
-  roadNamesRaw.byteLength === manifest.road_names_count * 10,
-  `road_names.bin byteLength (${roadNamesRaw.byteLength}) != road_names_count * 10`,
+  roadNamesRaw.byteLength === manifest.road_names_count * roadStride,
+  `road_names.bin byteLength (${roadNamesRaw.byteLength}) != road_names_count * ${roadStride}`,
 );
 assert(
   corridorsRaw.byteLength === manifest.corridors_count * 16,
@@ -90,8 +92,8 @@ assert(
   `suburbs.bin byteLength (${suburbsRaw.byteLength}) != suburbs_count * 16`,
 );
 assert(
-  numbersRaw.byteLength === manifest.addresses_count * 8,
-  `numbers.bin byteLength (${numbersRaw.byteLength}) != addresses_count * 8`,
+  numbersRaw.byteLength === manifest.addresses_count * numStride,
+  `numbers.bin byteLength (${numbersRaw.byteLength}) != addresses_count * ${numStride}`,
 );
 
 // 4. Verify strict ascending folded-key sort order in road_names.bin (required for O(log N) binary search)
@@ -103,7 +105,7 @@ const roadView = new DataView(
 );
 let prevKey = "";
 for (let i = 0; i < manifest.road_names_count; i++) {
-  const off = i * 10;
+  const off = i * roadStride;
   const nameOff = roadView.getUint32(off, true);
   const nameLen = roadView.getUint8(off + 4);
   const name = decoder.decode(stringsRaw.subarray(nameOff, nameOff + nameLen));

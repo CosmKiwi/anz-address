@@ -1,9 +1,17 @@
+export type LocalityFormat = "suburb_city" | "suburb_state_postcode";
+
 export interface CorridorResult {
   id: number;
   roadName: string;
   roadType: string;
   suburb: string;
   cityOrTa: string;
+  /** Optional Stage 1 primary 4-digit postcode hint from suburbs.bin (v4.0+). */
+  primaryPostcode?: string;
+  /** Optional ISO country code from manifest (e.g. "NZ", "AU"). */
+  country?: string;
+  /** Optional display format for locality (default "suburb_city"). */
+  localityFormat?: LocalityFormat;
   leafCount: number;
   leafOffset: number;
   maxNum: number;
@@ -16,6 +24,12 @@ export interface AddressLeaf {
   unit: number;
   num: number;
   suffix: string;
+  /** Authoritative per-address 4-digit postcode (v4.0+, omitted when 0 / unavailable). */
+  postcode?: string;
+  /** G-NAF-aligned geocode placement type code (e.g. "BC", "PC", "PAP", v4.0+). */
+  geocodeType?: string;
+  /** Geocode reliability code 1..6 (v4.0+, omitted when 0 / unavailable). */
+  geocodeReliability?: number;
   lon: number;
   lat: number;
 }
@@ -44,6 +58,9 @@ export interface ResolvedAddress {
   streetAddress: string;
   suburb: string;
   cityOrTa: string;
+  postcode?: string;
+  geocodeType?: string;
+  geocodeReliability?: number;
   corridor: CorridorResult;
   leaf: AddressLeaf;
   lon: number;

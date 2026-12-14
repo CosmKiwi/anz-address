@@ -53,7 +53,8 @@ jobs:
             --input ./data/nz-addresses.csv \
             --out ./search_index \
             --data-version "${DATA_VERSION}" \
-            --artifact-prefix "${ARTIFACT_PREFIX}"
+            --artifact-prefix "${ARTIFACT_PREFIX}" \
+            --parquet-out ./search_index/nz-addresses.parquet
 
       - name: Run automated index validation gate
         run: bun run scripts/validate_index.ts ./search_index
@@ -79,6 +80,7 @@ jobs:
             ./search_index/suburbs.bin \
             ./search_index/strings.bin \
             ./search_index/numbers.bin \
+            ./search_index/nz-addresses.parquet \
             ./search_index/manifest.json \
             ./search_index/LINZ_ATTRIBUTION.txt \
             --latest=false \

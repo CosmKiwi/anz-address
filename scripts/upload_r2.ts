@@ -69,6 +69,15 @@ const immutableFiles = [
   { name: "LINZ_ATTRIBUTION.txt", type: "text/plain; charset=utf-8" },
 ];
 
+const optionalParquetPath = path.join(indexDir, "nz-addresses.parquet");
+const hasParquet = fs.existsSync(optionalParquetPath);
+if (hasParquet) {
+  immutableFiles.push({
+    name: "nz-addresses.parquet",
+    type: "application/vnd.apache.parquet",
+  });
+}
+
 // 1. Upload immutable binary artifacts under versioned prefix first
 console.log(
   `📤 Uploading immutable snapshot "${artifactPrefix}" to r2://${bucket}/${rootPrefix}/...`,
@@ -122,7 +131,7 @@ if (await s3.exists(manifestKey)) {
   }
 }
 
-// 4. Publish manifest.json last for atomic cutover
+// 4. Publish manifest.json last for atomic cutover (all immutable files incl. Parquet are already verified)
 await s3.write(manifestKey, manifestRaw, {
   type: "application/json; charset=utf-8",
 });

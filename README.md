@@ -8,7 +8,12 @@
 [![Accuracy](https://img.shields.io/badge/accuracy-0.39m%20median%20(99.9995%25%20%3C%201m)-16a34a)](#methodology--binary-format)
 [![License: MIT](https://img.shields.io/badge/license-MIT%20%2F%20LINZ%20CC%20BY%204.0-64748b)](./LICENSE)
 
-**Zero-API-key New Zealand address infrastructure** — low-latency street search, geocoding, reverse geocoding, and MCP spatial lookup backed by **2.43M+ LINZ addresses**, static binary indexes (~1.9 MB street index + 18.5 MB `numbers.bin`), and HTTP `206 Partial Content` byte-range requests.
+> [!WARNING]
+> **Experimental / Early Preview (`0.x`):** APIs and binary index formats may evolve before `1.0`. This is an independent community project and is not affiliated with or endorsed by LINZ, Stats NZ, NZ Post, or Geoscape Australia.
+
+**Zero-API-key New Zealand address infrastructure** — low-latency street search, geocoding, reverse geocoding, MCP spatial lookup, and open Zstd Parquet exports backed by **2.43M+ LINZ addresses**, static binary indexes (~2.0 MB street index + `numbers.bin`), and HTTP `206 Partial Content` byte-range requests.
+
+- **Design & Roadmap:** [ARCHITECTURE.md](./ARCHITECTURE.md) · [ROADMAP.md](./ROADMAP.md)
 
 - **Stage 1 (Corridor Search):** `< 0.5 ms` in-memory `O(log N)` binary search over all NZ streets.
 - **Stage 2 (Address & Coordinate Resolution):** Single HTTP `206` Range request (~240 B – 2 KB) for exact street numbers and WGS84 coordinates.

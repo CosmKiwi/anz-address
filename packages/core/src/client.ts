@@ -157,7 +157,9 @@ export class NZAddressSearch {
     corridor: CorridorResult,
   ): Promise<LoadNumbersResult> {
     const t0 = performance.now();
-    const ENTRY_SIZE = 8;
+    if (!this.reader) await this.init();
+    const reader = this.reader!;
+    const ENTRY_SIZE = reader.numberEntryBytes;
     const startByte = corridor.leafOffset;
     const byteLength = corridor.leafCount * ENTRY_SIZE;
 
@@ -187,14 +189,14 @@ export class NZAddressSearch {
         startByte,
         startByte + byteLength,
       );
-      leaves = BinaryIndexReader.unpackLeaves(slice, corridor);
+      leaves = reader.unpackLeaves(slice, corridor);
     } else {
       const arrayBuffer = await fetchByteRange({
         url: `${this.artifactBaseUrl}/numbers.bin`,
         startByte,
         byteLength,
       });
-      leaves = BinaryIndexReader.unpackLeaves(arrayBuffer, corridor);
+      leaves = reader.unpackLeaves(arrayBuffer, corridor);
     }
 
     this.leafCache.set(corridor.id, leaves);

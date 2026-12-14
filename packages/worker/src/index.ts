@@ -12,6 +12,7 @@ const ALLOWED_DATA_FILES = new Set([
   "numbers.bin",
   "manifest.json",
   "LINZ_ATTRIBUTION.txt",
+  "nz-addresses.parquet",
 ]);
 
 const CORS_HEADERS: Record<string, string> = {
@@ -37,6 +38,7 @@ function contentTypeFor(fileName: string): string {
   if (fileName.endsWith(".json")) return "application/json; charset=utf-8";
   if (fileName.endsWith(".txt")) return "text/plain; charset=utf-8";
   if (fileName.endsWith(".js")) return "text/javascript; charset=utf-8";
+  if (fileName.endsWith(".parquet")) return "application/vnd.apache.parquet";
   return "application/octet-stream";
 }
 
@@ -181,6 +183,22 @@ export default {
       const parts = rest.split("/").filter(Boolean);
       if (parts.length === 1 && ALLOWED_DATA_FILES.has(parts[0])) {
         const fileName = parts[0];
+        // Resolve the latest Parquet alias atomically through the active manifest snapshot
+        // so binary and Parquet artifacts always belong to the exact same release (404 if missing).
+        if (fileName === "nz-addresses.parquet") {
+          try {
+            const { state } = await getIsolateIndex(env.ADDRESS_BUCKET, prefix);
+            const r2Key = state.artifactPrefix
+              ? `${state.artifactPrefix}/${fileName}`
+              : fileName;
+            return serveR2File(request, env, r2Key, fileName, false);
+          } catch (err) {
+            console.error("[nz-address] /data/nz-addresses.parquet error:", err);
+            return withCors(
+              Response.json({ error: "Index unavailable" }, { status: 500 }),
+            );
+          }
+        }
         const r2Key = prefix ? `${prefix}/${fileName}` : fileName;
         return serveR2File(request, env, r2Key, fileName, false);
       }
