@@ -4,7 +4,7 @@
  * from data.gov.au's public CKAN API (no API key required).
  *
  * Usage:
- *   bun run packages/packer/src/fetch-gnaf.ts [targetDir=./data/gnaf] [--clean-zip]
+ *   bun run packages/packer/src/fetch-gnaf.ts [targetDir=./data/gnaf] [--url <zipUrl>] [--clean-zip]
  *
  * Extracts only the 8 required PSV table patterns (~4 GB instead of ~14 GB)
  * so it fits comfortably on standard CI runners.
@@ -55,12 +55,13 @@ function parseDataVersion(resourceName: string, url: string): string {
   return `${yyyy}-${mm}-GNAF`;
 }
 
-async function fetchJsonWithRetry<T>(url: string, attempts = 3): Promise<T> {
+async function fetchJsonWithRetry<T>(url: string, attempts = 5): Promise<T> {
   let lastErr: unknown;
   for (let i = 1; i <= attempts; i++) {
     try {
       const res = await fetch(url, {
         headers: { "User-Agent": "cosmkiwi-nz-address-packer/1.0" },
+        signal: AbortSignal.timeout(120_000),
       });
       if (!res.ok) {
         throw new Error(`HTTP ${res.status} ${res.statusText}`);
@@ -72,7 +73,7 @@ async function fetchJsonWithRetry<T>(url: string, attempts = 3): Promise<T> {
         `⚠️  Attempt ${i}/${attempts} failed for ${url}: ${err instanceof Error ? err.message : String(err)}`,
       );
       if (i < attempts) {
-        await Bun.sleep(i * 3000);
+        await Bun.sleep(Math.min(30_000, i * 5000));
       }
     }
   }
@@ -82,54 +83,43 @@ async function fetchJsonWithRetry<T>(url: string, attempts = 3): Promise<T> {
 async function downloadFileWithRetry(
   url: string,
   destPath: string,
-  attempts = 3,
+  attempts = 5,
 ): Promise<void> {
-  let lastErr: unknown;
-  for (let i = 1; i <= attempts; i++) {
-    try {
-      console.log(`📥 Downloading G-NAF archive (attempt ${i}/${attempts})...`);
-      const res = await fetch(url, {
-        redirect: "follow",
-        headers: { "User-Agent": "cosmkiwi-nz-address-packer/1.0" },
-      });
-      if (!res.ok || !res.body) {
-        throw new Error(`HTTP ${res.status} ${res.statusText}`);
-      }
-      const totalBytes = Number(res.headers.get("content-length") || 0);
-      const writer = Bun.file(destPath).writer();
-      let downloaded = 0;
-      let nextLog = 100 * 1024 * 1024;
-
-      for await (const chunk of res.body) {
-        writer.write(chunk);
-        downloaded += chunk.byteLength;
-        if (downloaded >= nextLog) {
-          const mb = (downloaded / 1024 / 1024).toFixed(0);
-          const pct =
-            totalBytes > 0
-              ? ` (${((downloaded / totalBytes) * 100).toFixed(1)}%)`
-              : "";
-          console.log(`   ... ${mb} MB${pct}`);
-          nextLog += 100 * 1024 * 1024;
-        }
-      }
-      await writer.end();
-      console.log(
-        `✅ Downloaded ${(downloaded / 1024 / 1024).toFixed(1)} MB -> ${destPath}`,
-      );
-      return;
-    } catch (err) {
-      lastErr = err;
-      console.warn(
-        `⚠️  Download attempt ${i}/${attempts} failed: ${err instanceof Error ? err.message : String(err)}`,
-      );
-      if (fs.existsSync(destPath)) fs.unlinkSync(destPath);
-      if (i < attempts) {
-        await Bun.sleep(i * 5000);
-      }
-    }
+  // Prefer curl -L -C - for resumable 1.6 GB downloads over flaky upstream gateways
+  const curlBin = process.platform === "win32" ? "curl.exe" : "curl";
+  console.log(`📥 Downloading G-NAF archive via ${curlBin} (resumable, up to ${attempts} retries)...`);
+  const curlRes = spawnSync(
+    curlBin,
+    [
+      "-L",
+      "-C",
+      "-",
+      "--fail",
+      "--connect-timeout",
+      "120",
+      "--speed-time",
+      "120",
+      "--speed-limit",
+      "1024",
+      "--retry",
+      String(attempts),
+      "--retry-delay",
+      "10",
+      "--retry-all-errors",
+      "-A",
+      "cosmkiwi-nz-address-packer/1.0",
+      "-o",
+      destPath,
+      url,
+    ],
+    { stdio: "inherit" },
+  );
+  if (curlRes.status === 0 && fs.existsSync(destPath) && fs.statSync(destPath).size > 100_000_000) {
+    const mb = (fs.statSync(destPath).size / 1024 / 1024).toFixed(1);
+    console.log(`✅ Downloaded ${mb} MB -> ${destPath}`);
+    return;
   }
-  throw lastErr;
+  throw new Error(`${curlBin} download failed with exit code ${curlRes.status}`);
 }
 
 function extractRequiredPsvs(zipPath: string, outDir: string): void {
@@ -168,38 +158,62 @@ function extractRequiredPsvs(zipPath: string, outDir: string): void {
 async function main() {
   const args = process.argv.slice(2);
   const cleanZip = args.includes("--clean-zip");
-  const posArgs = args.filter((a) => !a.startsWith("--"));
+  let directUrl = "";
+  const posArgs: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--clean-zip") continue;
+    if (args[i] === "--url" && args[i + 1]) {
+      directUrl = args[++i].trim();
+      continue;
+    }
+    if (args[i].startsWith("--url=")) {
+      directUrl = args[i].slice("--url=".length).trim();
+      continue;
+    }
+    if (!args[i].startsWith("--")) {
+      posArgs.push(args[i]);
+    }
+  }
   const targetDir = path.resolve(posArgs[0] || "./data/gnaf");
 
   fs.mkdirSync(targetDir, { recursive: true });
 
-  console.log(`🔍 Querying data.gov.au CKAN metadata (${GNAF_CKAN_DATASET_ID})...`);
-  const payload = await fetchJsonWithRetry<{
-    success: boolean;
-    result?: { resources?: CkanResource[] };
-  }>(CKAN_URL);
+  let zipUrl = directUrl;
+  let resourceName = "";
 
-  const resources = payload.result?.resources ?? [];
-  const gda2020 = resources.find(
-    (r) =>
-      r.url &&
-      /gda2020/i.test(`${r.name ?? ""} ${r.url}`) &&
-      /\.zip(\?|$)/i.test(r.url),
-  );
+  if (zipUrl) {
+    console.log(`🔗 Using direct G-NAF ZIP URL (skipping CKAN API): ${zipUrl}`);
+  } else {
+    console.log(`🔍 Querying data.gov.au CKAN metadata (${GNAF_CKAN_DATASET_ID})...`);
+    const payload = await fetchJsonWithRetry<{
+      success: boolean;
+      result?: { resources?: CkanResource[] };
+    }>(CKAN_URL);
 
-  if (!gda2020?.url) {
-    throw new Error(
-      `Could not find GDA2020 ZIP resource in data.gov.au dataset ${GNAF_CKAN_DATASET_ID}`,
+    const resources = payload.result?.resources ?? [];
+    const gda2020 = resources.find(
+      (r) =>
+        r.url &&
+        /gda2020/i.test(`${r.name ?? ""} ${r.url}`) &&
+        /\.zip(\?|$)/i.test(r.url),
     );
+
+    if (!gda2020?.url) {
+      throw new Error(
+        `Could not find GDA2020 ZIP resource in data.gov.au dataset ${GNAF_CKAN_DATASET_ID}`,
+      );
+    }
+    zipUrl = gda2020.url;
+    resourceName = gda2020.name ?? "";
+    console.log(`✅ Found latest G-NAF GDA2020 resource: ${resourceName}`);
+    console.log(`   URL: ${zipUrl}`);
   }
 
-  const dataVersion = parseDataVersion(gda2020.name ?? "", gda2020.url);
-  console.log(`✅ Found latest G-NAF GDA2020 resource: ${gda2020.name}`);
-  console.log(`   URL: ${gda2020.url}`);
+  const dataVersion = parseDataVersion(resourceName, zipUrl);
   console.log(`   Derived data_version: ${dataVersion}`);
 
-  const zipPath = path.join(targetDir, path.basename(new URL(gda2020.url).pathname));
-  await downloadFileWithRetry(gda2020.url, zipPath);
+  const zipPath = path.join(targetDir, path.basename(new URL(zipUrl).pathname));
+  await downloadFileWithRetry(zipUrl, zipPath);
   extractRequiredPsvs(zipPath, targetDir);
 
   if (cleanZip && fs.existsSync(zipPath)) {
