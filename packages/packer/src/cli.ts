@@ -20,7 +20,7 @@ program
       throw new Error(`Invalid --country "${opts.country}". Expected "nz" or "au".`);
     }
     const defaultInput = country === "AU" ? "./data/gnaf" : "./data/linz/nz-addresses.csv";
-    const defaultOut = country === "AU" ? "./search_index_au" : "./search_index";
+    const defaultOut = country === "AU" ? "./search_index/au" : "./search_index/nz";
     const inputPath = path.resolve(opts.input || defaultInput);
     const outDir = path.resolve(opts.out || defaultOut);
     console.log(`Target country: ${country}`);

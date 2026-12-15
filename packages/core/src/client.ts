@@ -8,10 +8,15 @@ import {
 import { fetchByteRange } from "./range.js";
 import { BinaryIndexReader, validateManifest } from "./reader.js";
 import type {
+  AddressCountry,
   AddressLeaf,
+  AddressSearchOptions,
+  AnzDataUrls,
+  BiasCountry,
   CorridorResult,
   DatasetMetadata,
   LoadNumbersResult,
+  MatchType,
   NZAddressOptions,
   ReverseGeocodeMatch,
   ReverseGeocodeOptions,
@@ -20,11 +25,13 @@ import type {
   SmartSearchResult,
 } from "./types.js";
 
-const DEFAULT_CDN = "https://cosm.kiwi/nz-address/data";
+export const DEFAULT_NZ_DATA_URL = "https://cosm.kiwi/nz-address/data";
+export const DEFAULT_AU_DATA_URL = "https://cosm.kiwi/au-address/data";
 
 export class NZAddressSearch {
   private cdnUrl: string;
   private artifactBaseUrl: string;
+  private fetchFn: typeof fetch | undefined;
   private reader: BinaryIndexReader | null = null;
   private manifestData: Record<string, unknown> | null = null;
   private preloadedNumbers: ArrayBuffer | null = null;
@@ -32,8 +39,19 @@ export class NZAddressSearch {
   private leafCache = new Map<number, AddressLeaf[]>();
 
   constructor(options: NZAddressOptions = {}) {
-    this.cdnUrl = (options.cdnUrl || DEFAULT_CDN).replace(/\/$/, "");
+    const defaultUrl =
+      options.country === "au" ? DEFAULT_AU_DATA_URL : DEFAULT_NZ_DATA_URL;
+    const rawUrl =
+      typeof options.dataUrl === "string"
+        ? options.dataUrl
+        : typeof options.dataUrl === "object"
+          ? options.country === "au"
+            ? options.dataUrl.au
+            : options.dataUrl.nz
+          : undefined;
+    this.cdnUrl = (rawUrl || options.cdnUrl || defaultUrl).replace(/\/$/, "");
     this.artifactBaseUrl = this.cdnUrl;
+    this.fetchFn = options.fetch;
 
     if (options.buffers) {
       this.reader = new BinaryIndexReader(
@@ -96,9 +114,10 @@ export class NZAddressSearch {
     if (this.initPromise) return this.initPromise;
 
     this.initPromise = (async () => {
+      const doFetch = this.fetchFn ?? fetch;
       // Fetch manifest first so all binary files and subsequent Range requests
-      // pin to the exact same immutable artifact_prefix (atomic monthly swaps).
-      const manifestRes = await fetch(`${this.cdnUrl}/manifest.json`);
+      // pin to the exact same immutable artifact_prefix (atomic swaps).
+      const manifestRes = await doFetch(`${this.cdnUrl}/manifest.json`);
       if (!manifestRes.ok) {
         throw new Error(`Failed to fetch manifest.json: ${manifestRes.status}`);
       }
@@ -114,19 +133,19 @@ export class NZAddressSearch {
         : this.cdnUrl;
 
       const [roadNames, corridors, suburbs, strings] = await Promise.all([
-        fetch(`${this.artifactBaseUrl}/road_names.bin`).then((r) => {
+        doFetch(`${this.artifactBaseUrl}/road_names.bin`).then((r) => {
           if (!r.ok) throw new Error(`Failed to fetch road_names.bin: ${r.status}`);
           return r.arrayBuffer();
         }),
-        fetch(`${this.artifactBaseUrl}/corridors.bin`).then((r) => {
+        doFetch(`${this.artifactBaseUrl}/corridors.bin`).then((r) => {
           if (!r.ok) throw new Error(`Failed to fetch corridors.bin: ${r.status}`);
           return r.arrayBuffer();
         }),
-        fetch(`${this.artifactBaseUrl}/suburbs.bin`).then((r) => {
+        doFetch(`${this.artifactBaseUrl}/suburbs.bin`).then((r) => {
           if (!r.ok) throw new Error(`Failed to fetch suburbs.bin: ${r.status}`);
           return r.arrayBuffer();
         }),
-        fetch(`${this.artifactBaseUrl}/strings.bin`).then((r) => {
+        doFetch(`${this.artifactBaseUrl}/strings.bin`).then((r) => {
           if (!r.ok) throw new Error(`Failed to fetch strings.bin: ${r.status}`);
           return r.arrayBuffer();
         }),
@@ -238,6 +257,7 @@ export class NZAddressSearch {
         url: `${this.artifactBaseUrl}/numbers.bin`,
         startByte,
         byteLength,
+        ...(this.fetchFn ? { fetchFn: this.fetchFn } : {}),
       });
       leaves = reader.unpackLeaves(arrayBuffer, corridor);
     }
@@ -353,6 +373,202 @@ export class NZAddressSearch {
         stage2Ms: Number(stage2Ms.toFixed(2)),
         rangeBytes,
         corridorsProbed: nearestCorridors.length,
+      },
+    };
+  }
+}
+
+/**
+ * Australia-configured static binary Range client (defaults to AU G-NAF data mirror).
+ */
+export class AUAddressSearch extends NZAddressSearch {
+  constructor(options: AddressSearchOptions = {}) {
+    super({ ...options, country: "au" });
+  }
+}
+
+const MATCH_RANK: Record<MatchType, number> = {
+  exact: 4,
+  normalized: 3,
+  prefix: 2,
+  fuzzy: 1,
+  none: 0,
+};
+
+/**
+ * Multi-country Australia & New Zealand address search client (`country: "nz" | "au" | "anz"`).
+ *
+ * - `"nz"` or `"au"`: delegates to a single country index (~2 MB NZ or ~11.2 MB AU).
+ * - `"anz"` (default): lazily loads both NZ and AU indexes on init, runs Stage 1 in
+ *   parallel, ranks by match quality + optional `bias`, and routes Stage 2 Range reads
+ *   and `reverseGeocode()` automatically to the matching country.
+ */
+export class AddressSearch {
+  readonly country: AddressCountry;
+  readonly bias?: BiasCountry;
+  private single: NZAddressSearch | null = null;
+  private nz: NZAddressSearch | null = null;
+  private au: NZAddressSearch | null = null;
+
+  constructor(options: AddressSearchOptions = {}) {
+    this.country = options.country ?? "anz";
+    this.bias = options.bias;
+
+    if (this.country === "nz" || this.country === "au") {
+      this.single = new NZAddressSearch({ ...options, country: this.country });
+    } else {
+      const urls: AnzDataUrls =
+        typeof options.dataUrl === "object" && options.dataUrl
+          ? options.dataUrl
+          : {};
+      this.nz = new NZAddressSearch({
+        country: "nz",
+        dataUrl: urls.nz ?? DEFAULT_NZ_DATA_URL,
+        fetch: options.fetch,
+      });
+      this.au = new NZAddressSearch({
+        country: "au",
+        dataUrl: urls.au ?? DEFAULT_AU_DATA_URL,
+        fetch: options.fetch,
+      });
+    }
+  }
+
+  get isReady(): boolean {
+    if (this.single) return this.single.isReady;
+    return Boolean(this.nz?.isReady && this.au?.isReady);
+  }
+
+  async init(): Promise<void> {
+    if (this.single) return this.single.init();
+    await Promise.all([this.nz!.init(), this.au!.init()]);
+  }
+
+  get metadata(): DatasetMetadata | null {
+    if (this.single) return this.single.metadata;
+    const nzMeta = this.nz?.metadata;
+    const auMeta = this.au?.metadata;
+    if (!nzMeta && !auMeta) return null;
+    return {
+      schemaVersion: nzMeta?.schemaVersion || auMeta?.schemaVersion || "4.0",
+      datasetVersion: [nzMeta?.datasetVersion, auMeta?.datasetVersion]
+        .filter(Boolean)
+        .join(" + "),
+      country: "ANZ",
+      source: "LINZ + G-NAF",
+      license: "CC-BY-4.0 / CC-BY-4.0-GNAF-EULA",
+      createdAt: nzMeta?.createdAt || auMeta?.createdAt,
+      addressCount: (nzMeta?.addressCount ?? 0) + (auMeta?.addressCount ?? 0),
+    };
+  }
+
+  get datasetVersion(): string | null {
+    return this.metadata?.datasetVersion ?? null;
+  }
+
+  get schemaVersion(): string | null {
+    return this.metadata?.schemaVersion ?? null;
+  }
+
+  async findCorridors(
+    query: string,
+    maxResultsOrOptions: number | SearchCorridorsOptions = 10,
+  ): Promise<CorridorResult[]> {
+    if (this.single) return this.single.findCorridors(query, maxResultsOrOptions);
+    const maxResults =
+      typeof maxResultsOrOptions === "number"
+        ? maxResultsOrOptions
+        : (maxResultsOrOptions.maxResults ?? 10);
+    const [nzRes, auRes] = await Promise.all([
+      this.nz!.findCorridors(query, maxResultsOrOptions),
+      this.au!.findCorridors(query, maxResultsOrOptions),
+    ]);
+    const primary = this.bias === "au" ? auRes : nzRes;
+    const secondary = this.bias === "au" ? nzRes : auRes;
+    const merged: CorridorResult[] = [];
+    const len = Math.max(primary.length, secondary.length);
+    for (let i = 0; i < len && merged.length < maxResults; i++) {
+      if (i < primary.length) merged.push(primary[i]);
+      if (i < secondary.length && merged.length < maxResults) {
+        merged.push(secondary[i]);
+      }
+    }
+    return merged;
+  }
+
+  async search(query: string, maxResults = 8): Promise<SmartSearchResult> {
+    if (this.single) return this.single.search(query, maxResults);
+    const t0 = performance.now();
+    const [nzRes, auRes] = await Promise.all([
+      this.nz!.search(query, maxResults),
+      this.au!.search(query, maxResults),
+    ]);
+    const nzRank = MATCH_RANK[nzRes.matchType];
+    const auRank = MATCH_RANK[auRes.matchType];
+    const auFirst = auRank > nzRank || (auRank === nzRank && this.bias === "au");
+    const primary = auFirst ? auRes : nzRes;
+    const secondary = auFirst ? nzRes : auRes;
+
+    const corridors: CorridorResult[] = [];
+    const len = Math.max(primary.corridors.length, secondary.corridors.length);
+    for (let i = 0; i < len && corridors.length < maxResults; i++) {
+      if (i < primary.corridors.length) corridors.push(primary.corridors[i]);
+      if (i < secondary.corridors.length && corridors.length < maxResults) {
+        corridors.push(secondary.corridors[i]);
+      }
+    }
+
+    return {
+      parsed: primary.parsed,
+      corridors,
+      matchType:
+        MATCH_RANK[primary.matchType] >= MATCH_RANK[secondary.matchType]
+          ? primary.matchType
+          : secondary.matchType,
+      durationMs: performance.now() - t0,
+    };
+  }
+
+  async loadNumbers(corridor: CorridorResult): Promise<AddressLeaf[]> {
+    const res = await this.loadNumbersWithStats(corridor);
+    return res.leaves;
+  }
+
+  async loadNumbersWithStats(
+    corridor: CorridorResult,
+  ): Promise<LoadNumbersResult> {
+    if (this.single) return this.single.loadNumbersWithStats(corridor);
+    const target = corridor.country === "AU" ? this.au! : this.nz!;
+    return target.loadNumbersWithStats(corridor);
+  }
+
+  async reverseGeocode(
+    lat: number,
+    lon: number,
+    options: ReverseGeocodeOptions = {},
+  ): Promise<ReverseGeocodeResult> {
+    if (this.single) return this.single.reverseGeocode(lat, lon, options);
+    if (!isValidWgs84(lat, lon)) {
+      throw new RangeError(
+        `Invalid WGS84 coordinates: lat=${String(lat)}, lon=${String(lon)}`,
+      );
+    }
+    if (isWithinNzBbox(lat, lon)) {
+      return this.nz!.reverseGeocode(lat, lon, options);
+    }
+    if (lat >= -45.5 && lat <= -7.5 && lon >= 95.5 && lon <= 168.5) {
+      return this.au!.reverseGeocode(lat, lon, options);
+    }
+    return {
+      lat,
+      lon,
+      matches: [],
+      outOfCoverage: true,
+      telemetry: {
+        stage1Ms: 0,
+        stage2Ms: 0,
+        rangeBytes: 0,
+        corridorsProbed: 0,
       },
     };
   }

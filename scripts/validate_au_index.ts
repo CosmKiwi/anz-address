@@ -1,6 +1,6 @@
 /**
  * Automated validation gate for Australian G-NAF v4.0 binary search index.
- * Runs before R2 upload in quarterly CI (or locally on ./search_index_au).
+ * Runs before R2 upload in quarterly CI (or locally on ./search_index/au).
  *
  * Checks:
  *  1. Manifest schema, country="AU", source="G-NAF", and SHA-256 integrity of all files.
@@ -20,7 +20,7 @@ import {
   resolveAddress,
 } from "../packages/core/src/index.js";
 
-const indexDir = path.resolve(process.argv[2] || "./search_index_au");
+const indexDir = path.resolve(process.argv[2] || "./search_index/au");
 console.log(`🔍 Validating AU G-NAF index in: ${indexDir}`);
 
 function toArrayBuffer(buf: Buffer): ArrayBuffer {

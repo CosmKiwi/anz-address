@@ -129,12 +129,28 @@ export interface LoadNumbersResult {
   durationMs: number;
 }
 
-export interface NZAddressOptions {
+export type AddressCountry = "nz" | "au" | "anz";
+export type BiasCountry = "nz" | "au";
+
+export interface AnzDataUrls {
+  nz?: string;
+  au?: string;
+}
+
+export interface AddressSearchOptions {
+  /** Target country dataset(s): `"nz"`, `"au"`, or `"anz"` (both NZ & AU). */
+  country?: AddressCountry;
+  /** Optional tie-breaker country preference when `country="anz"` and both match equally. */
+  bias?: BiasCountry;
   /**
-   * Base URL where the 5 binary index files and manifest are hosted.
-   * Defaults to the public Cloudflare R2 mirror.
+   * Base URL(s) where the binary index files and manifest are hosted.
+   * Accepts a single URL string (for `"nz"` or `"au"`) or `{ nz?, au? }` (for `"anz"`).
    */
+  dataUrl?: string | AnzDataUrls;
+  /** Backwards-compatible alias for `dataUrl`. */
   cdnUrl?: string;
+  /** Optional custom `fetch` implementation for Range/manifest requests (useful for tests or custom storage backends). */
+  fetch?: typeof fetch;
   /**
    * Provide preloaded ArrayBuffers directly (useful for Node, Bun, or offline test harnesses).
    */
@@ -147,3 +163,6 @@ export interface NZAddressOptions {
     numbers?: ArrayBuffer;
   };
 }
+
+/** Backwards-compatible alias for `AddressSearchOptions`. */
+export type NZAddressOptions = AddressSearchOptions;

@@ -1,4 +1,11 @@
-import type { NZAddressSearch, ResolvedAddress } from "@cosmkiwi/nz-address";
+import type {
+  AddressCountry,
+  AddressSearch,
+  AnzDataUrls,
+  BiasCountry,
+  NZAddressSearch,
+  ResolvedAddress,
+} from "@cosmkiwi/anz-address";
 
 export type AddressSearchMode = "local" | "edge";
 
@@ -12,22 +19,28 @@ export interface AddressTelemetry {
 }
 
 export interface AddressCompleteProps {
+  /** Target country dataset(s): `"nz"`, `"au"`, or `"anz"` (default `"anz"` on `@cosmkiwi/anz-address-svelte`). */
+  country?: AddressCountry;
+  /** Optional tie-breaker country preference when `country="anz"` and both NZ & AU match equally. */
+  bias?: BiasCountry;
   /**
    * Search execution mode:
-   * - `"local"` (default): downloads the ~1.9 MB binary street index once and uses HTTP 206 Range requests.
+   * - `"local"` (default): lazy-loads static binary street index on focus and uses HTTP 206 Range requests.
    * - `"edge"`: 0 KB client index download; queries the Cloudflare Edge Worker `/api/search` endpoint.
    * Automatically defaults to `"edge"` if `apiUrl` is provided.
    */
   mode?: AddressSearchMode;
-  /** Base URL for the Edge Worker API (default `"https://cosm.kiwi/nz-address/api"`). Implies `mode="edge"` when set. */
+  /** Base URL for the Edge Worker API (auto-selected by `country` when omitted). Implies `mode="edge"` when set. */
   apiUrl?: string;
-  /** Base URL where the 5 binary index files and manifest are hosted (used in `"local"` mode). */
+  /** Base URL(s) where the binary index files and manifest are hosted (used in `"local"` mode). */
+  dataUrl?: string | AnzDataUrls;
+  /** Backwards-compatible alias for `dataUrl`. */
   cdnUrl?: string;
-  /** Optional pre-configured NZAddressSearch instance (used in `"local"` mode). */
-  client?: NZAddressSearch;
+  /** Optional pre-configured AddressSearch / NZAddressSearch instance (used in `"local"` mode). */
+  client?: AddressSearch | NZAddressSearch;
   /** Bound text value of the input. */
   value?: string;
-  /** Input placeholder text. */
+  /** Input placeholder text (auto-selected by `country` when omitted). */
   placeholder?: string;
   /** Maximum corridor or number suggestions to display. */
   maxResults?: number;
@@ -42,9 +55,9 @@ export interface AddressCompleteProps {
   /** Optional HTML name for form submission. */
   name?: string;
   /**
-   * Show subtle LINZ attribution & dataset version info footer in the dropdown (default true).
+   * Show subtle attribution & dataset version info footer in the dropdown (default true).
    * Setting this to `false` only hides the built-in visual footer — applications must still
-   * satisfy LINZ CC BY 4.0 attribution obligations (e.g. via your app footer or `client.metadata`).
+   * satisfy LINZ CC BY 4.0 and/or G-NAF EULA attribution obligations.
    */
   showAttribution?: boolean;
   /** Fired when a full address (with exact lat/lon) is selected. */

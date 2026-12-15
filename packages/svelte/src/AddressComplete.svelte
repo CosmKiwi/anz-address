@@ -1,20 +1,31 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import {
-    NZAddressSearch,
+    AddressSearch,
     formatCorridorLocality,
     formatCorridorStreet,
     matchLeaves,
     parseAddressQuery,
     resolveAddress,
+    type AddressCountry,
     type AddressLeaf,
     type CorridorResult,
     type ParsedAddressQuery,
     type ResolvedAddress,
-  } from "@cosmkiwi/nz-address";
+  } from "@cosmkiwi/anz-address";
   import type { AddressCompleteProps } from "./types.js";
 
-  const DEFAULT_API_URL = "https://cosm.kiwi/nz-address/api";
+  const DEFAULT_API_URLS: Record<AddressCountry, string> = {
+    nz: "https://cosm.kiwi/nz-address/api",
+    au: "https://cosm.kiwi/au-address/api",
+    anz: "https://cosm.kiwi/anz-address/api",
+  };
+
+  const DEFAULT_PLACEHOLDERS: Record<AddressCountry, string> = {
+    nz: "Enter a New Zealand address...",
+    au: "Enter an Australian address...",
+    anz: "Enter a New Zealand or Australian address...",
+  };
 
   interface VerifiedCandidate {
     corridor: CorridorResult;
@@ -35,12 +46,15 @@
   }
 
   let {
+    country = "anz",
+    bias,
     mode,
     apiUrl,
+    dataUrl,
     cdnUrl,
     client,
     value = $bindable(""),
-    placeholder = "Enter a New Zealand address...",
+    placeholder,
     maxResults = 8,
     minVerifyChars = 3,
     probeLimit = 16,
@@ -52,16 +66,24 @@
     onTelemetry,
   }: AddressCompleteProps = $props();
 
+  const effectivePlaceholder = $derived(
+    placeholder ?? DEFAULT_PLACEHOLDERS[country],
+  );
   const effectiveMode = $derived(mode ?? (apiUrl ? "edge" : "local"));
   const edgeSearchEndpoint = $derived.by(() => {
-    const base = (apiUrl || DEFAULT_API_URL).replace(/\/+$/, "");
+    const base = (apiUrl || DEFAULT_API_URLS[country]).replace(/\/+$/, "");
     return base.endsWith("/search") ? base : `${base}/search`;
   });
 
   const listboxId = $derived(id ? `${id}-listbox` : "nz-address-listbox");
   const engine = $derived(
     effectiveMode === "local"
-      ? (client ?? new NZAddressSearch({ cdnUrl }))
+      ? (client ??
+          new AddressSearch({
+            country,
+            bias,
+            dataUrl: dataUrl ?? cdnUrl,
+          }))
       : null,
   );
 
@@ -227,7 +249,8 @@
     const t0 = performance.now();
 
     try {
-      const url = `${edgeSearchEndpoint}?q=${encodeURIComponent(trimmed)}&limit=${encodeURIComponent(String(maxResults + 1))}`;
+      const biasParam = bias ? `&bias=${encodeURIComponent(bias)}` : "";
+      const url = `${edgeSearchEndpoint}?q=${encodeURIComponent(trimmed)}&limit=${encodeURIComponent(String(maxResults + 1))}${biasParam}`;
       const res = await fetch(url, { signal: controller.signal });
       if (seq !== searchSeq) return;
 
@@ -526,7 +549,7 @@
       aria-controls={listboxId}
       {disabled}
       {value}
-      {placeholder}
+      placeholder={effectivePlaceholder}
       oninput={handleInput}
       onfocus={handleFocus}
       onkeydown={handleKeydown}
@@ -671,17 +694,29 @@
       {/if}
 
       {#if showAttribution}
+        {@const metaCountry = engine?.metadata?.country}
+        {@const urlHint = typeof dataUrl === "string" ? dataUrl : (cdnUrl ?? apiUrl ?? "")}
+        {@const isAnz =
+          metaCountry === "ANZ" ||
+          country === "anz" ||
+          /anz-address/i.test(urlHint)}
         {@const isAu =
-          client?.metadata?.country === "AU" ||
-          /gnaf/i.test(datasetVersion ?? "") ||
-          /au-address/i.test(cdnUrl ?? apiUrl ?? "")}
+          !isAnz &&
+          (metaCountry === "AU" ||
+            country === "au" ||
+            /gnaf/i.test(datasetVersion ?? "") ||
+            /au-address/i.test(urlHint))}
         {@const ver = datasetVersion ? ` · ${datasetVersion}` : ""}
-        {@const shortAttrib = isAu
-          ? `G-NAF © Geoscape Australia${ver}`
-          : `LINZ NZ Addresses (CC BY 4.0)${ver}`}
-        {@const fullAttrib = isAu
-          ? `Powered by @cosmkiwi/nz-address (${effectiveMode} mode)${ver}. Incorporates or developed using G-NAF © Geoscape Australia licensed by the Commonwealth of Australia under the Open Geo-coded National Address File (G-NAF) End User Licence Agreement.`
-          : `Powered by @cosmkiwi/nz-address (${effectiveMode} mode)${ver}. Contains data sourced from the LINZ Data Service licensed for reuse under CC BY 4.0 (excludes postcodes & PO Boxes).`}
+        {@const shortAttrib = isAnz
+          ? `LINZ CC BY 4.0 · G-NAF © Geoscape Australia${ver}`
+          : isAu
+            ? `G-NAF © Geoscape Australia${ver}`
+            : `LINZ NZ Addresses (CC BY 4.0)${ver}`}
+        {@const fullAttrib = isAnz
+          ? `Powered by @cosmkiwi/anz-address (${effectiveMode} mode)${ver}. NZ: Contains data sourced from the LINZ Data Service licensed for reuse under CC BY 4.0. AU: Incorporates or developed using G-NAF © Geoscape Australia licensed by the Commonwealth of Australia under the Open Geo-coded National Address File (G-NAF) End User Licence Agreement.`
+          : isAu
+            ? `Powered by @cosmkiwi/anz-address (${effectiveMode} mode)${ver}. Incorporates or developed using G-NAF © Geoscape Australia licensed by the Commonwealth of Australia under the Open Geo-coded National Address File (G-NAF) End User Licence Agreement.`
+            : `Powered by @cosmkiwi/anz-address (${effectiveMode} mode)${ver}. Contains data sourced from the LINZ Data Service licensed for reuse under CC BY 4.0 (excludes postcodes & PO Boxes).`}
         <div class="nz-addr-attrib">
           <span>{shortAttrib}</span>
           <button

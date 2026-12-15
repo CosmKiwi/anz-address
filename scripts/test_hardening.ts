@@ -25,7 +25,7 @@ function assert(cond: unknown, msg: string): asserts cond {
   }
 }
 
-const INDEX_DIR = path.resolve("./search_index");
+const INDEX_DIR = path.resolve("./search_index/nz");
 
 function createMockBucket(options: {
   manifestOverride?: () => Promise<Record<string, unknown>>;
@@ -455,7 +455,7 @@ const baseManifest = JSON.parse(
 {
   resetIsolateCache();
   let r2Reads = 0;
-  const AU_INDEX_DIR = path.resolve("search_index_au");
+  const AU_INDEX_DIR = path.resolve("search_index/au");
   const hasLocalAu = await fs
     .access(path.join(AU_INDEX_DIR, "manifest.json"))
     .then(() => true)
@@ -569,7 +569,7 @@ const baseManifest = JSON.parse(
   const offJson = (await rOffshore.json()) as any;
   assert(rOffshore.status === 200 && offJson.outOfCoverage === true && r2Reads === 0, "Wellington must be outOfCoverage with 0 R2 reads on AU endpoint");
 
-  // 8e. Full live multi-country isolate test when local search_index_au is present
+  // 8e. Full live multi-country isolate test when local search_index/au is present
   if (hasLocalAu) {
     const rAuSearch = await worker.fetch(
       new Request("https://cosm.kiwi/au-address/api/search?q=100+George+Street+The+Rocks"),
@@ -661,7 +661,7 @@ const baseManifest = JSON.parse(
   const anzOff = (await rAnzOff.json()) as any;
   assert(rAnzOff.status === 200 && anzOff.outOfCoverage === true && r2Reads === 0, "Null Island must be outOfCoverage with 0 R2 reads on ANZ");
 
-  // 9c. Full live trans-Tasman checks when local search_index_au is present
+  // 9c. Full live trans-Tasman checks when local search_index/au is present
   if (hasLocalAu) {
     const rAnzNz = await worker.fetch(
       new Request("https://cosm.kiwi/anz-address/api/search?q=55+Cable+Street+Wellington"),

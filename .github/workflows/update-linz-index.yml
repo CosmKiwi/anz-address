@@ -31,15 +31,15 @@ jobs:
 
       - name: Build core & web-component bundle
         run: |
-          bun run --filter @cosmkiwi/nz-address build
-          bun run --filter @cosmkiwi/nz-address-elements build
+          bun run --filter @cosmkiwi/anz-address build
+          bun run --filter @cosmkiwi/anz-address-elements build
 
       - name: Fetch latest LINZ NZ Addresses CSV
         env:
           LINZ_API_KEY: ${{ secrets.LINZ_API_KEY }}
         run: |
-          mkdir -p data
-          bun run packages/packer/src/fetch.ts ./data/linz/nz-addresses.csv
+          mkdir -p data/linz
+          bun run packages/packer/src/fetch-linz.ts ./data/linz/nz-addresses.csv
 
       - name: Pack binary search index
         id: pack
@@ -51,23 +51,23 @@ jobs:
           echo "artifact_prefix=${ARTIFACT_PREFIX}" >> "$GITHUB_OUTPUT"
           bun run packages/packer/src/cli.ts \
             --input ./data/linz/nz-addresses.csv \
-            --out ./search_index \
+            --out ./search_index/nz \
             --data-version "${DATA_VERSION}" \
             --artifact-prefix "${ARTIFACT_PREFIX}" \
-            --parquet-out ./search_index/nz-addresses.parquet
+            --parquet-out ./search_index/nz/nz-addresses.parquet
 
       - name: Run automated index validation gate
-        run: bun run scripts/validate_index.ts ./search_index
+        run: bun run scripts/validate_nz_index.ts ./search_index/nz
 
       - name: Run differential coordinate accuracy gate
-        run: bun run scripts/measure_coord_error.ts ./data/linz/nz-addresses.csv ./search_index
+        run: bun run scripts/measure_coord_error.ts ./data/linz/nz-addresses.csv ./search_index/nz
 
       - name: Upload verified artifacts atomically to Cloudflare R2
         env:
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-        run: bun run scripts/upload_r2.ts ./search_index
+        run: bun run scripts/upload_r2.ts ./search_index/nz
 
       - name: Publish GitHub Data Release
         env:
@@ -75,14 +75,14 @@ jobs:
         run: |
           TAG="data-${{ steps.pack.outputs.artifact_prefix }}"
           gh release create "${TAG}" \
-            ./search_index/road_names.bin \
-            ./search_index/corridors.bin \
-            ./search_index/suburbs.bin \
-            ./search_index/strings.bin \
-            ./search_index/numbers.bin \
-            ./search_index/nz-addresses.parquet \
-            ./search_index/manifest.json \
-            ./search_index/LINZ_ATTRIBUTION.txt \
+            ./search_index/nz/road_names.bin \
+            ./search_index/nz/corridors.bin \
+            ./search_index/nz/suburbs.bin \
+            ./search_index/nz/strings.bin \
+            ./search_index/nz/numbers.bin \
+            ./search_index/nz/nz-addresses.parquet \
+            ./search_index/nz/manifest.json \
+            ./search_index/nz/LINZ_ATTRIBUTION.txt \
             --latest=false \
             --title "NZ Address Binary Index (${{ steps.pack.outputs.artifact_prefix }})" \
             --notes "Automated weekly LINZ NZ Addresses (layer-123113) binary index build. Validated before upload."

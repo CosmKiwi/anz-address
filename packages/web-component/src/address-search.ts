@@ -1,17 +1,21 @@
 import {
+  AddressSearch,
   NZAddressSearch,
   formatCorridorLocality,
   formatCorridorStreet,
   matchLeaves,
   parseAddressQuery,
   resolveAddress,
+  type AddressCountry,
   type AddressLeaf,
+  type BiasCountry,
   type CorridorResult,
   type ParsedAddressQuery,
   type ResolvedAddress,
-} from "@cosmkiwi/nz-address";
+} from "@cosmkiwi/anz-address";
 
 export type NZAddressSearchMode = "local" | "edge";
+export type AddressSearchMode = NZAddressSearchMode;
 
 export interface NZAddressTelemetryEventDetail {
   stage: "init" | "corridor-search" | "range-fetch" | "edge-search";
@@ -21,8 +25,19 @@ export interface NZAddressTelemetryEventDetail {
   resultCount?: number;
   query?: string;
 }
+export type AddressTelemetryEventDetail = NZAddressTelemetryEventDetail;
 
-const DEFAULT_API_URL = "https://cosm.kiwi/nz-address/api";
+const DEFAULT_API_URLS: Record<AddressCountry, string> = {
+  nz: "https://cosm.kiwi/nz-address/api",
+  au: "https://cosm.kiwi/au-address/api",
+  anz: "https://cosm.kiwi/anz-address/api",
+};
+
+const DEFAULT_PLACEHOLDERS: Record<AddressCountry, string> = {
+  nz: "Enter a New Zealand address...",
+  au: "Enter an Australian address...",
+  anz: "Enter a New Zealand or Australian address...",
+};
 
 interface EdgeSearchApiResponse {
   datasetVersion?: string;
@@ -262,10 +277,13 @@ const BaseHTMLElement: typeof HTMLElement =
     ? HTMLElement
     : (class {} as unknown as typeof HTMLElement);
 
-export class NZAddressSearchElement extends BaseHTMLElement {
+export class AnzAddressSearchElement extends BaseHTMLElement {
   static observedAttributes = [
+    "country",
+    "bias",
     "mode",
     "api-url",
+    "data-url",
     "cdn-url",
     "placeholder",
     "max-results",
@@ -276,8 +294,9 @@ export class NZAddressSearchElement extends BaseHTMLElement {
     "value",
   ];
 
-  private _engine: NZAddressSearch | null = null;
-  private _customClient: NZAddressSearch | null = null;
+  protected defaultCountry: AddressCountry = "anz";
+  private _engine: AddressSearch | NZAddressSearch | null = null;
+  private _customClient: AddressSearch | NZAddressSearch | null = null;
 
   private rootEl!: HTMLDivElement;
   private inputBoxEl!: HTMLDivElement;
@@ -319,6 +338,26 @@ export class NZAddressSearchElement extends BaseHTMLElement {
     }
   }
 
+  get country(): AddressCountry {
+    const raw = (this.getAttribute("country") || "").toLowerCase();
+    if (raw === "nz" || raw === "au" || raw === "anz") return raw;
+    return this.defaultCountry;
+  }
+  set country(val: AddressCountry) {
+    this.setAttribute("country", val);
+    this._engine = null;
+  }
+
+  get bias(): BiasCountry | undefined {
+    const raw = (this.getAttribute("bias") || "").toLowerCase();
+    return raw === "nz" || raw === "au" ? raw : undefined;
+  }
+  set bias(val: BiasCountry | undefined) {
+    if (val) this.setAttribute("bias", val);
+    else this.removeAttribute("bias");
+    this._engine = null;
+  }
+
   get mode(): NZAddressSearchMode {
     const attr = this.getAttribute("mode");
     if (attr === "edge" || attr === "local") return attr;
@@ -337,21 +376,36 @@ export class NZAddressSearchElement extends BaseHTMLElement {
   }
 
   private get edgeSearchEndpoint(): string {
-    const base = (this.apiUrl || DEFAULT_API_URL).replace(/\/+$/, "");
+    const base = (this.apiUrl || DEFAULT_API_URLS[this.country]).replace(
+      /\/+$/,
+      "",
+    );
     return base.endsWith("/search") ? base : `${base}/search`;
   }
 
+  get dataUrl(): string | undefined {
+    return (
+      this.getAttribute("data-url") ?? this.getAttribute("cdn-url") ?? undefined
+    );
+  }
+  set dataUrl(val: string | undefined) {
+    if (val) this.setAttribute("data-url", val);
+    else this.removeAttribute("data-url");
+    this._engine = null;
+  }
+
   get cdnUrl(): string | undefined {
-    return this.getAttribute("cdn-url") ?? undefined;
+    return this.dataUrl;
   }
   set cdnUrl(val: string | undefined) {
     if (val) this.setAttribute("cdn-url", val);
     else this.removeAttribute("cdn-url");
+    this._engine = null;
   }
 
   get placeholder(): string {
     return (
-      this.getAttribute("placeholder") || "Enter a New Zealand address..."
+      this.getAttribute("placeholder") || DEFAULT_PLACEHOLDERS[this.country]
     );
   }
   set placeholder(val: string) {
@@ -412,18 +466,22 @@ export class NZAddressSearchElement extends BaseHTMLElement {
     }
   }
 
-  get client(): NZAddressSearch | null {
+  get client(): AddressSearch | NZAddressSearch | null {
     return this._customClient;
   }
-  set client(val: NZAddressSearch | null) {
+  set client(val: AddressSearch | NZAddressSearch | null) {
     this._customClient = val;
     this._engine = val;
   }
 
-  private get engine(): NZAddressSearch {
+  private get engine(): AddressSearch | NZAddressSearch {
     if (this._customClient) return this._customClient;
     if (!this._engine) {
-      this._engine = new NZAddressSearch({ cdnUrl: this.cdnUrl });
+      this._engine = new AddressSearch({
+        country: this.country,
+        bias: this.bias,
+        dataUrl: this.dataUrl,
+      });
     }
     return this._engine;
   }
@@ -705,7 +763,8 @@ export class NZAddressSearchElement extends BaseHTMLElement {
     const t0 = performance.now();
 
     try {
-      const url = `${this.edgeSearchEndpoint}?q=${encodeURIComponent(trimmed)}&limit=${encodeURIComponent(String(this.maxResults + 1))}`;
+      const biasParam = this.bias ? `&bias=${encodeURIComponent(this.bias)}` : "";
+      const url = `${this.edgeSearchEndpoint}?q=${encodeURIComponent(trimmed)}&limit=${encodeURIComponent(String(this.maxResults + 1))}${biasParam}`;
       const res = await fetch(url, { signal: controller.signal });
       if (seq !== this.searchSeq) return;
 
@@ -1152,17 +1211,29 @@ export class NZAddressSearchElement extends BaseHTMLElement {
 
   private appendAttributionFooter() {
     if (!this.showAttribution) return;
+    const metaCountry = this._engine?.metadata?.country;
+    const urlHint = this.dataUrl ?? this.apiUrl ?? "";
+    const isAnz =
+      metaCountry === "ANZ" ||
+      this.country === "anz" ||
+      /anz-address/i.test(urlHint);
     const isAu =
-      this.client?.metadata?.country === "AU" ||
-      /gnaf/i.test(this.datasetVersion ?? "") ||
-      /au-address/i.test(this.cdnUrl ?? this.apiUrl ?? "");
+      !isAnz &&
+      (metaCountry === "AU" ||
+        this.country === "au" ||
+        /gnaf/i.test(this.datasetVersion ?? "") ||
+        /au-address/i.test(urlHint));
     const ver = this.datasetVersion ? ` · ${this.datasetVersion}` : "";
-    const shortLabel = isAu
-      ? `G-NAF © Geoscape Australia${ver}`
-      : `LINZ NZ Addresses (CC BY 4.0)${ver}`;
-    const fullNote = isAu
-      ? `Powered by @cosmkiwi/nz-address (${this.mode} mode)${ver}. Incorporates or developed using G-NAF © Geoscape Australia licensed by the Commonwealth of Australia under the Open Geo-coded National Address File (G-NAF) End User Licence Agreement.`
-      : `Powered by @cosmkiwi/nz-address (${this.mode} mode)${ver}. Contains data sourced from the LINZ Data Service licensed for reuse under CC BY 4.0 (excludes postcodes & PO Boxes).`;
+    const shortLabel = isAnz
+      ? `LINZ CC BY 4.0 · G-NAF © Geoscape Australia${ver}`
+      : isAu
+        ? `G-NAF © Geoscape Australia${ver}`
+        : `LINZ NZ Addresses (CC BY 4.0)${ver}`;
+    const fullNote = isAnz
+      ? `Powered by @cosmkiwi/anz-address (${this.mode} mode)${ver}. NZ: Contains data sourced from the LINZ Data Service licensed for reuse under CC BY 4.0. AU: Incorporates or developed using G-NAF © Geoscape Australia licensed by the Commonwealth of Australia under the Open Geo-coded National Address File (G-NAF) End User Licence Agreement.`
+      : isAu
+        ? `Powered by @cosmkiwi/anz-address (${this.mode} mode)${ver}. Incorporates or developed using G-NAF © Geoscape Australia licensed by the Commonwealth of Australia under the Open Geo-coded National Address File (G-NAF) End User Licence Agreement.`
+        : `Powered by @cosmkiwi/anz-address (${this.mode} mode)${ver}. Contains data sourced from the LINZ Data Service licensed for reuse under CC BY 4.0 (excludes postcodes & PO Boxes).`;
 
     const row = document.createElement("div");
     row.className = "attrib";
@@ -1234,6 +1305,23 @@ export class NZAddressSearchElement extends BaseHTMLElement {
   }
 }
 
+export class NZAddressSearchElement extends AnzAddressSearchElement {
+  protected override defaultCountry: AddressCountry = "nz";
+}
+
+export class AUAddressSearchElement extends AnzAddressSearchElement {
+  protected override defaultCountry: AddressCountry = "au";
+}
+
+export function registerAnzAddressElement(tagName = "anz-address-search") {
+  if (
+    typeof customElements !== "undefined" &&
+    !customElements.get(tagName)
+  ) {
+    customElements.define(tagName, AnzAddressSearchElement);
+  }
+}
+
 export function registerNZAddressElement(tagName = "nz-address-search") {
   if (
     typeof customElements !== "undefined" &&
@@ -1243,5 +1331,16 @@ export function registerNZAddressElement(tagName = "nz-address-search") {
   }
 }
 
-// Auto-register default tag name in browser environments
+export function registerAUAddressElement(tagName = "au-address-search") {
+  if (
+    typeof customElements !== "undefined" &&
+    !customElements.get(tagName)
+  ) {
+    customElements.define(tagName, AUAddressSearchElement);
+  }
+}
+
+// Auto-register default tag names in browser environments
+registerAnzAddressElement();
 registerNZAddressElement();
+registerAUAddressElement();

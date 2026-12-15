@@ -27,7 +27,7 @@ if (!endpoint || !accessKeyId || !secretAccessKey) {
   process.exit(1);
 }
 
-const indexDir = path.resolve(process.argv[2] || "./search_index");
+const indexDir = path.resolve(process.argv[2] || "./search_index/nz");
 const explicitBundlePath = process.argv[3] ? path.resolve(process.argv[3]) : null;
 
 const manifestPath = path.join(indexDir, "manifest.json");

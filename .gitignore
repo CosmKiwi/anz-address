@@ -1,8 +1,8 @@
 node_modules/
 dist/
 data/
+assets/*-master.png
 search_index/
-search_index_au/
 *.bin
 *.csv
 *.parquet

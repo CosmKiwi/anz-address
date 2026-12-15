@@ -1,9 +1,19 @@
 {
-  "name": "@cosmkiwi/nz-address-pack",
-  "version": "0.2.0",
-  "description": "ETL and binary serialization CLI for LINZ NZ address data",
+  "name": "@cosmkiwi/anz-address-pack",
+  "version": "0.4.0",
+  "description": "ETL and binary serialization CLI for LINZ NZ and G-NAF AU address datasets (+ Zstd Parquet)",
   "type": "module",
+  "main": "./dist/pack.js",
+  "types": "./dist/pack.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/pack.d.ts",
+      "import": "./dist/pack.js"
+    },
+    "./cli": "./dist/cli.js"
+  },
   "bin": {
+    "anz-address-pack": "./dist/cli.js",
     "nz-address-pack": "./dist/cli.js"
   },
   "files": [
@@ -21,16 +31,21 @@
   },
   "keywords": [
     "new-zealand",
+    "australia",
+    "anz",
     "nz",
+    "au",
     "address",
     "linz",
+    "g-naf",
     "etl",
+    "parquet",
     "binary-index"
   ],
-  "homepage": "https://cosm.kiwi/nz-address/",
+  "homepage": "https://cosm.kiwi/anz-address/",
   "repository": {
     "type": "git",
-    "url": "https://github.com/CosmKiwi/nz-address.git",
+    "url": "https://github.com/CosmKiwi/anz-address.git",
     "directory": "packages/packer"
   },
   "engines": {

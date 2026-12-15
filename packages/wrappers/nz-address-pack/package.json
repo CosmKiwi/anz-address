@@ -1,0 +1,43 @@
+{
+  "name": "@cosmkiwi/nz-address-pack",
+  "version": "0.4.0",
+  "description": "CLI & ETL wrapper for New Zealand LINZ addresses (delegates to @cosmkiwi/anz-address-pack)",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "nz-address-pack": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "new-zealand",
+    "nz",
+    "address",
+    "linz",
+    "etl",
+    "binary-index"
+  ],
+  "homepage": "https://cosm.kiwi/nz-address/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/CosmKiwi/anz-address.git",
+    "directory": "packages/wrappers/nz-address-pack"
+  },
+  "engines": {
+    "bun": ">=1.2.0"
+  },
+  "dependencies": {
+    "@cosmkiwi/anz-address-pack": "workspace:^"
+  },
+  "license": "MIT"
+}

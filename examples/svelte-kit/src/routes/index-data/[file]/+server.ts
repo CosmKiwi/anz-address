@@ -12,7 +12,7 @@ const ALLOWED_FILES = new Set([
 	'manifest.json'
 ]);
 
-const INDEX_DIR = path.resolve(process.cwd(), '../../search_index');
+const INDEX_DIR = path.resolve(process.cwd(), '../../search_index/nz');
 
 export const GET: RequestHandler = async ({ params, request }) => {
 	const fileName = params.file;

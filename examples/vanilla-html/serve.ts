@@ -1,7 +1,7 @@
 import path from "node:path";
 
 const ROOT = path.resolve(import.meta.dir, "../..");
-const INDEX_DIR = path.join(ROOT, "search_index");
+const INDEX_DIR = path.join(ROOT, "search_index/nz");
 const BUNDLE_PATH = path.join(
   ROOT,
   "packages/web-component/dist/nz-address-search.bundle.js",

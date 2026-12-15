@@ -39,7 +39,7 @@ export function renderDemoHtml(datasetOrBasePath: DatasetConfig | string): strin
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232563eb'/%3E%3Cpath d='M16 6a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z' fill='%23fff'/%3E%3C/svg%3E" />
+    <link rel="icon" type="image/png" href="${cleanBase}/icon.png" />
     <title>${d.title}</title>
     <style>
       :root {
@@ -319,8 +319,11 @@ export function renderDemoHtml(datasetOrBasePath: DatasetConfig | string): strin
   <body>
     <main>
       <header>
-        <div style="display:flex;align-items:baseline;justify-content:space-between;gap:1rem;flex-wrap:wrap;">
-          <h1>${d.heading}</h1>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:0.75rem;">
+            <img src="${cleanBase}/icon.png" alt="${d.heading} logo" width="42" height="42" style="border-radius:10px;display:block;flex-shrink:0;" />
+            <h1>${d.heading}</h1>
+          </div>
           <span style="font-size:0.88rem;">${otherLink}</span>
         </div>
         <p>

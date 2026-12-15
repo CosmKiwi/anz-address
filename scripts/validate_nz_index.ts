@@ -13,7 +13,7 @@ import {
   resolveAddress,
 } from "../packages/core/dist/index.js";
 
-const dir = path.resolve(process.argv[2] || "./search_index");
+const dir = path.resolve(process.argv[2] || "./search_index/nz");
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) {

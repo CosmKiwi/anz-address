@@ -41,7 +41,7 @@ export interface PackOptions {
   dataVersion?: string;
   /** Optional immutable subpath prefix recorded in manifest.json (e.g. "2026-10-LINZ"). */
   artifactPrefix?: string;
-  /** Optional output path for the clean Zstd Parquet export (e.g. "./search_index/nz-addresses.parquet"). */
+  /** Optional output path for the clean Zstd Parquet export (e.g. "./search_index/nz/nz-addresses.parquet"). */
   parquetOut?: string;
 }
 
