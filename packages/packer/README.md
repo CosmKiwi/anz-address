@@ -1,36 +1,54 @@
-# @cosmkiwi/nz-address-pack
+# `@cosmkiwi/anz-address-pack`
 
-ETL and binary serialization CLI for [`@cosmkiwi/nz-address`](https://www.npmjs.com/package/@cosmkiwi/nz-address), powered by [`@cosmkiwi/bun-polars`](https://github.com/CosmKiwi/bun-polars) (native Rust Polars 2.x via `bun:ffi` with zero row-object materialization). Transforms the LINZ NZ Addresses CSV (`layer-123113`, ~2.43M rows) into five fixed-stride binary files (~1.9 MB street index + 18.5 MB `numbers.bin`), `manifest.json` (with per-file SHA-256 checksums), and `LINZ_ATTRIBUTION.txt`.
+Bun-only ETL and `v4.0` binary + Zstd Parquet packer CLI for [`@cosmkiwi/anz-address`](https://www.npmjs.com/package/@cosmkiwi/anz-address), powered by [`@cosmkiwi/bun-polars`](https://github.com/CosmKiwi/bun-polars) (native Rust Polars 2.x via `bun:ffi` with zero row-object materialization).
+
+Supports both **New Zealand LINZ CSV** (`layer-123113`, 2.43M rows in `~3.2s`) and **Australian Geoscape G-NAF PSV** (all 9 states/territories, 16.15M principal rows in `~27s`).
 
 > [!IMPORTANT]
-> **Runtime requirement (Breaking Change):** Starting with the `@cosmkiwi/bun-polars` integration, `@cosmkiwi/nz-address-pack` requires **Bun `>= 1.2.0`** (`bun:ffi` native Rust Polars bindings) and no longer supports Node.js (`npx`). The client/runtime packages (`@cosmkiwi/nz-address`, `@cosmkiwi/nz-address-svelte`, `@cosmkiwi/nz-address-elements`) remain zero-dependency ESM and work in any browser or JS runtime.
+> **Runtime requirement:** `@cosmkiwi/anz-address-pack` requires **Bun `>= 1.2.0`** (`bun:ffi` native Rust Polars bindings) and does not run under Node.js (`npx`). All runtime client/UI packages (`@cosmkiwi/anz-address`, `*-svelte`, `*-elements`) remain zero-dependency ESM and work in any browser or JS runtime.
 
-* **Live demo:** https://cosm.kiwi/nz-address/
-* **GitHub:** https://github.com/CosmKiwi/nz-address
+- **Live demos:** [ANZ](https://cosm.kiwi/anz-address/) · [NZ](https://cosm.kiwi/nz-address/) · [AU](https://cosm.kiwi/au-address/)
+- **GitHub:** https://github.com/CosmKiwi/anz-address
 
-## Install & Usage
+## Usage
 
+### Pack New Zealand (LINZ CSV)
 ```bash
-bunx @cosmkiwi/nz-address-pack \
+bunx @cosmkiwi/anz-address-pack \
+  --country nz \
   --input ./data/linz/nz-addresses.csv \
   --out ./search_index \
-  --data-version 2026-12-06-LINZ \
-  --artifact-prefix 2026-12-06-LINZ-1
+  --data-version 2026-12-LINZ \
+  --artifact-prefix 2026-12-LINZ-1 \
+  --parquet-out ./search_index/nz-addresses.parquet
 ```
 
-Requires **Bun >= 1.2.0** (uses `@cosmkiwi/bun-polars` native `bun:ffi` bindings).
+### Pack Australia (G-NAF PSV Directory)
+```bash
+bunx @cosmkiwi/anz-address-pack \
+  --country au \
+  --input ./data/gnaf \
+  --out ./search_index_au \
+  --data-version 2026-11-GNAF \
+  --artifact-prefix 2026-11-GNAF-1 \
+  --parquet-out ./search_index_au/au-addresses.parquet
+```
 
-## Output Artifacts
+## Output Artifacts (`v4.0` Schema)
 
-* `road_names.bin` (10 B/record) — sorted NFD-folded road names for `O(log N)` binary search
-* `corridors.bin` (16 B/record) — road + street type + suburb corridors with quantized centroid and `maxNum`
-* `suburbs.bin` (16 B/record) — locality, city, and territorial authority table
-* `strings.bin` — deduplicated UTF-8 string pool preserving official LINZ macrons
-* `numbers.bin` (8 B/record) — contiguous per-corridor house/unit records with `int16` ~1 m coordinate deltas
-* `manifest.json` — schema `3.2`, counts, street-type map (including `road_name_suffix`), optional `artifact_prefix`, and per-file SHA-256 hashes
-* `LINZ_ATTRIBUTION.txt` — CC BY 4.0 attribution notice
+See [ARCHITECTURE.md](../../ARCHITECTURE.md) for exact byte offsets and alignment.
+
+- `road_names.bin` (`12 B/record`) — sorted NFD-folded road names for `O(log N)` binary search (`u16` corridor counts)
+- `corridors.bin` (`16 B/record`) — road + street type/suffix (`u16 typeId`) + suburb corridors with quantized centroid and `maxNum`
+- `suburbs.bin` (`16 B/record`) — locality, city/state, territorial authority, and optional `u16 primaryPostcode` hint
+- `strings.bin` — deduplicated UTF-8 string pool (preserving LINZ macrons & Title-Cased G-NAF display names)
+- `numbers.bin` (`12 B/record`) — contiguous per-corridor records (`u16 num`, `u16 unit`, `u16 postcode`, `u8 suffix`, `u8 geocodeMeta`, `i16 dx`, `i16 dy`)
+- `{nz,au}-addresses.parquet` *(optional)* — Zstd-compressed analytics-ready Parquet (AU includes 100% ABS `mb_2026_code`)
+- `manifest.json` — schema `4.0`, `country`, `source`, `license`, `artifact_prefix`, `street_type_map`, `geocode_type_map`, and per-file SHA-256 checksums
+- `LINZ_ATTRIBUTION.txt` / `GNAF_ATTRIBUTION.txt` — mandatory source attribution & license notice
 
 ## Licensing
 
-* **Code:** MIT License
-* **LINZ Data:** CC BY 4.0 (Crown Copyright, Land Information New Zealand)
+- **Code:** MIT License
+- **NZ Data:** Contains data sourced from the LINZ Data Service licensed for reuse under CC BY 4.0.
+- **AU Data:** Incorporates or developed using G-NAF © Geoscape Australia licensed by the Commonwealth of Australia under the Open Geo-coded National Address File (G-NAF) End User Licence Agreement.
