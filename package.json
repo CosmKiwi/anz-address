@@ -1,9 +1,10 @@
 {
-  "name": "nz-address-monorepo",
+  "name": "anz-address-monorepo",
   "private": true,
   "type": "module",
   "workspaces": [
     "packages/*",
+    "packages/wrappers/*",
     "examples/*"
   ],
   "scripts": {
@@ -11,7 +12,7 @@
     "bump": "bun run scripts/bump_version.ts",
     "test": "bun test",
     "typecheck": "bun run --filter '*' typecheck",
-    "pack:addresses": "bun run --filter @cosmkiwi/nz-address-pack pack",
+    "pack:addresses": "bun run --filter @cosmkiwi/anz-address-pack pack",
     "validate:index": "bun run scripts/validate_index.ts",
     "test:hardening": "bun run scripts/test_hardening.ts",
     "audit:coords": "bun run scripts/measure_coord_error.ts",

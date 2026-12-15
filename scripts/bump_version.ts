@@ -13,6 +13,13 @@ const PUBLISHABLE_PACKAGES = [
   "packages/svelte/package.json",
   "packages/web-component/package.json",
   "packages/packer/package.json",
+  "packages/wrappers/nz-address/package.json",
+  "packages/wrappers/nz-address-svelte/package.json",
+  "packages/wrappers/nz-address-elements/package.json",
+  "packages/wrappers/nz-address-pack/package.json",
+  "packages/wrappers/au-address/package.json",
+  "packages/wrappers/au-address-svelte/package.json",
+  "packages/wrappers/au-address-elements/package.json",
 ];
 
 const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
@@ -88,7 +95,7 @@ if (install.exitCode !== 0) {
   process.exit(install.exitCode ?? 1);
 }
 
-console.log(`\n✅ Bumped all 4 packages from ${currentVersion} -> ${nextVersion}`);
+console.log(`\n✅ Bumped all ${PUBLISHABLE_PACKAGES.length} packages from ${currentVersion} -> ${nextVersion}`);
 console.log(
   `Next: commit to dev, merge dev -> main, and publish GitHub Release v${nextVersion}`,
 );

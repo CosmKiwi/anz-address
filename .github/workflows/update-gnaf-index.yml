@@ -39,7 +39,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Build core package
-        run: bun run --filter @cosmkiwi/nz-address build
+        run: bun run --filter @cosmkiwi/anz-address build
 
       - name: Fetch latest AU G-NAF GDA2020 PSVs (selective extract)
         id: fetch

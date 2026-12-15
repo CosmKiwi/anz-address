@@ -1,0 +1,45 @@
+{
+  "name": "@cosmkiwi/au-address-elements",
+  "version": "0.4.0",
+  "description": "Zero-dependency Australian G-NAF Web Component (<au-address-search>) — thin wrapper around @cosmkiwi/anz-address-elements",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./bundle": "./dist/au-address-search.bundle.js"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc && bun build ./src/index.ts --outfile ./dist/au-address-search.bundle.js --target browser --format esm --minify",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "australia",
+    "au",
+    "g-naf",
+    "address",
+    "autocomplete",
+    "web-component",
+    "custom-element"
+  ],
+  "homepage": "https://cosm.kiwi/au-address/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/CosmKiwi/anz-address.git",
+    "directory": "packages/wrappers/au-address-elements"
+  },
+  "dependencies": {
+    "@cosmkiwi/anz-address-elements": "workspace:^"
+  },
+  "license": "MIT"
+}

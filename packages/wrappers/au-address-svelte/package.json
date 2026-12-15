@@ -1,0 +1,48 @@
+{
+  "name": "@cosmkiwi/au-address-svelte",
+  "version": "0.4.0",
+  "description": "Svelte 5 Australian G-NAF address autocomplete component (thin AU wrapper around @cosmkiwi/anz-address-svelte)",
+  "type": "module",
+  "svelte": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "svelte": "./src/index.js",
+      "default": "./src/index.js"
+    }
+  },
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "australia",
+    "au",
+    "g-naf",
+    "address",
+    "autocomplete",
+    "svelte",
+    "svelte-5"
+  ],
+  "homepage": "https://cosm.kiwi/au-address/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/CosmKiwi/anz-address.git",
+    "directory": "packages/wrappers/au-address-svelte"
+  },
+  "peerDependencies": {
+    "svelte": "^5.0.0"
+  },
+  "dependencies": {
+    "@cosmkiwi/anz-address-svelte": "workspace:^"
+  },
+  "license": "MIT"
+}

@@ -1,7 +1,7 @@
 {
-  "name": "@cosmkiwi/nz-address-elements",
-  "version": "0.2.0",
-  "description": "Zero-dependency Web Component (<nz-address-search>) for React, Vue, Astro, and vanilla HTML",
+  "name": "@cosmkiwi/anz-address-elements",
+  "version": "0.4.0",
+  "description": "Zero-dependency Web Components (<anz-address-search>, <nz-address-search>, <au-address-search>) for React, Vue, Astro, and vanilla HTML",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -10,7 +10,7 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./bundle": "./dist/nz-address-search.bundle.js"
+    "./bundle": "./dist/anz-address-search.bundle.js"
   },
   "files": [
     "dist",
@@ -21,26 +21,30 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsc && bun build ./src/index.ts --outfile ./dist/nz-address-search.bundle.js --target browser --format esm --minify",
+    "build": "tsc && bun build ./src/index.ts --outfile ./dist/anz-address-search.bundle.js --target browser --format esm --minify && bun build ./src/index.ts --outfile ./dist/nz-address-search.bundle.js --target browser --format esm --minify",
     "typecheck": "tsc --noEmit"
   },
   "keywords": [
     "new-zealand",
+    "australia",
+    "anz",
     "nz",
+    "au",
     "address",
     "autocomplete",
     "web-component",
     "custom-element",
-    "linz"
+    "linz",
+    "g-naf"
   ],
-  "homepage": "https://cosm.kiwi/nz-address/",
+  "homepage": "https://cosm.kiwi/anz-address/",
   "repository": {
     "type": "git",
-    "url": "https://github.com/CosmKiwi/nz-address.git",
+    "url": "https://github.com/CosmKiwi/anz-address.git",
     "directory": "packages/web-component"
   },
   "dependencies": {
-    "@cosmkiwi/nz-address": "workspace:^"
+    "@cosmkiwi/anz-address": "workspace:^"
   },
   "license": "MIT"
 }

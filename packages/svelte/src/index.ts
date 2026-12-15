@@ -5,7 +5,10 @@ export type {
   AddressCompleteProps,
 } from "./types.js";
 export type {
+  AddressCountry,
   AddressLeaf,
+  AnzDataUrls,
+  BiasCountry,
   CorridorResult,
   ResolvedAddress,
-} from "@cosmkiwi/nz-address";
+} from "@cosmkiwi/anz-address";

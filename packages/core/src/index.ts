@@ -1,4 +1,10 @@
-export { NZAddressSearch } from "./client.js";
+export {
+  AUAddressSearch,
+  AddressSearch,
+  DEFAULT_AU_DATA_URL,
+  DEFAULT_NZ_DATA_URL,
+  NZAddressSearch,
+} from "./client.js";
 export {
   NZ_LOCALITY_ALIASES,
   STREET_TYPE_ABBREVIATIONS,
@@ -21,7 +27,11 @@ export {
 } from "./reader.js";
 export { fetchByteRange } from "./range.js";
 export type {
+  AddressCountry,
   AddressLeaf,
+  AddressSearchOptions,
+  AnzDataUrls,
+  BiasCountry,
   CorridorResult,
   DatasetMetadata,
   LeafMatchResult,

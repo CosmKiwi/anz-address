@@ -2,6 +2,7 @@ import { isValidWgs84 } from "@cosmkiwi/nz-address";
 import { buildDatasetConfigs, resolveDatasetForPath } from "./datasets.js";
 import { renderDemoHtml } from "./demo-html.js";
 import type { Env } from "./env.js";
+import { decodeIconPng } from "./icons.js";
 import { handleMcpRequest } from "./mcp.js";
 import {
   edgeReverseGeocode,
@@ -160,6 +161,18 @@ export default {
           "Cache-Control": "public, max-age=300",
         },
       });
+    }
+
+    // 1b. Country-specific PNG icon (favicon + header logo)
+    if (subPath === "/icon.png") {
+      return withCors(
+        new Response(decodeIconPng(dataset.country).buffer as ArrayBuffer, {
+          headers: {
+            "Content-Type": "image/png",
+            "Cache-Control": "public, max-age=86400",
+          },
+        }),
+      );
     }
 
     // 2. Standalone Web Component browser bundle (shared across country routes)

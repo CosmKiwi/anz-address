@@ -102,12 +102,29 @@ jobs:
           VER="${VER}" bun -e '
             import fs from "node:fs";
             const ver = process.env.VER!;
-            for (const dir of ["packages/core", "packages/svelte", "packages/web-component", "packages/packer"]) {
+            const dirs = [
+              "packages/core",
+              "packages/svelte",
+              "packages/web-component",
+              "packages/packer",
+              "packages/wrappers/nz-address",
+              "packages/wrappers/nz-address-svelte",
+              "packages/wrappers/nz-address-elements",
+              "packages/wrappers/nz-address-pack",
+              "packages/wrappers/au-address",
+              "packages/wrappers/au-address-svelte",
+              "packages/wrappers/au-address-elements",
+            ];
+            for (const dir of dirs) {
               const p = `${dir}/package.json`;
               const pkg = JSON.parse(fs.readFileSync(p, "utf8"));
               pkg.version = ver;
-              if (pkg.dependencies?.["@cosmkiwi/nz-address"]?.startsWith("workspace:")) {
-                pkg.dependencies["@cosmkiwi/nz-address"] = `^${ver}`;
+              if (pkg.dependencies) {
+                for (const [dep, spec] of Object.entries(pkg.dependencies)) {
+                  if (typeof spec === "string" && spec.startsWith("workspace:")) {
+                    pkg.dependencies[dep] = `^${ver}`;
+                  }
+                }
               }
               fs.writeFileSync(p, JSON.stringify(pkg, null, 2) + "\n", "utf8");
               console.log(`Stamped ${p} -> ${ver}`);
@@ -117,12 +134,19 @@ jobs:
           PACK_DIR="$(mktemp -d)"
           trap 'rm -rf "$PACK_DIR"' EXIT
 
-          # Publish in strict dependency order: core first, then dependents & CLI
+          # Publish in strict dependency order: parent anz-* packages first, then nz-* and au-* wrappers
           PACKAGES=(
-            "packages/core:cosmkiwi-nz-address"
-            "packages/svelte:cosmkiwi-nz-address-svelte"
-            "packages/web-component:cosmkiwi-nz-address-elements"
-            "packages/packer:cosmkiwi-nz-address-pack"
+            "packages/core:cosmkiwi-anz-address"
+            "packages/svelte:cosmkiwi-anz-address-svelte"
+            "packages/web-component:cosmkiwi-anz-address-elements"
+            "packages/packer:cosmkiwi-anz-address-pack"
+            "packages/wrappers/nz-address:cosmkiwi-nz-address"
+            "packages/wrappers/nz-address-svelte:cosmkiwi-nz-address-svelte"
+            "packages/wrappers/nz-address-elements:cosmkiwi-nz-address-elements"
+            "packages/wrappers/nz-address-pack:cosmkiwi-nz-address-pack"
+            "packages/wrappers/au-address:cosmkiwi-au-address"
+            "packages/wrappers/au-address-svelte:cosmkiwi-au-address-svelte"
+            "packages/wrappers/au-address-elements:cosmkiwi-au-address-elements"
           )
 
           for entry in "${PACKAGES[@]}"; do

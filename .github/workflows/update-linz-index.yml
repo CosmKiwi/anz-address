@@ -31,8 +31,8 @@ jobs:
 
       - name: Build core & web-component bundle
         run: |
-          bun run --filter @cosmkiwi/nz-address build
-          bun run --filter @cosmkiwi/nz-address-elements build
+          bun run --filter @cosmkiwi/anz-address build
+          bun run --filter @cosmkiwi/anz-address-elements build
 
       - name: Fetch latest LINZ NZ Addresses CSV
         env:

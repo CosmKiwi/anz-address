@@ -1,7 +1,7 @@
 {
-  "name": "@cosmkiwi/nz-address-svelte",
-  "version": "0.2.0",
-  "description": "Svelte 5 Single Smart Input autocomplete component for @cosmkiwi/nz-address",
+  "name": "@cosmkiwi/anz-address-svelte",
+  "version": "0.4.0",
+  "description": "Svelte 5 Single Smart Input autocomplete component for Australia & New Zealand (@cosmkiwi/anz-address)",
   "type": "module",
   "svelte": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -26,18 +26,22 @@
   },
   "keywords": [
     "new-zealand",
+    "australia",
+    "anz",
     "nz",
+    "au",
     "address",
     "autocomplete",
     "geocoding",
     "linz",
+    "g-naf",
     "svelte",
     "svelte-5"
   ],
-  "homepage": "https://cosm.kiwi/nz-address/",
+  "homepage": "https://cosm.kiwi/anz-address/",
   "repository": {
     "type": "git",
-    "url": "https://github.com/CosmKiwi/nz-address.git",
+    "url": "https://github.com/CosmKiwi/anz-address.git",
     "directory": "packages/svelte"
   },
   "peerDependencies": {
@@ -49,7 +53,7 @@
     "typescript": "^6.0.3"
   },
   "dependencies": {
-    "@cosmkiwi/nz-address": "workspace:^"
+    "@cosmkiwi/anz-address": "workspace:^"
   },
   "license": "MIT"
 }

@@ -1,0 +1,44 @@
+{
+  "name": "@cosmkiwi/au-address",
+  "version": "0.4.0",
+  "description": "Australian G-NAF address lookup, geocoding, and reverse geocoding engine (thin AU wrapper around @cosmkiwi/anz-address)",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "australia",
+    "au",
+    "g-naf",
+    "address",
+    "autocomplete",
+    "geocoding",
+    "reverse-geocoding"
+  ],
+  "homepage": "https://cosm.kiwi/au-address/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/CosmKiwi/anz-address.git",
+    "directory": "packages/wrappers/au-address"
+  },
+  "dependencies": {
+    "@cosmkiwi/anz-address": "workspace:^"
+  },
+  "license": "MIT"
+}
