@@ -60,15 +60,15 @@ export const GEOCODE_CODE_BY_NAME: Record<string, number> = Object.fromEntries(
 
 export const LINZ_ATTRIBUTION = `LINZ Data Attribution
 =====================
-This package utilizes address point data and spatial metadata sourced from the
-Land Information New Zealand (LINZ) Data Service:
+Contains data sourced from the LINZ Data Service licensed for reuse under CC BY 4.0.
 - Layer: NZ Addresses (Layer ID: 123113)
 - License: Creative Commons Attribution 4.0 International (CC BY 4.0)
 - Copyright: Crown Copyright (Land Information New Zealand)
 
 Reuse and Redistribution Notice:
-You are free to use this data within personal, civic, or commercial applications,
-provided attribution to Land Information New Zealand is retained.
+You are free to use, reuse, and share this data within personal, civic, or
+commercial applications, provided attribution to the LINZ Data Service under
+CC BY 4.0 is retained.
 `;
 
 export const GNAF_ATTRIBUTION = `G-NAF Data Attribution
@@ -82,6 +82,10 @@ The open G-NAF data must not be used for the generation of an address or the
 compilation of an address for the sending of mail unless the user has verified
 that each address to be used for the sending of mail is capable of receiving
 mail by reference to a secondary source of information.
+
+Privacy:
+End users must only use the data in ways that are consistent with the
+Australian Privacy Principles issued under the Privacy Act 1988 (Cth).
 `;
 
 export const NZ_PROFILE: CountryProfile = {

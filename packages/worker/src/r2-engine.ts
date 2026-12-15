@@ -429,3 +429,199 @@ export async function edgeReverseGeocode(
     },
   };
 }
+
+const MATCH_RANK: Record<MatchType, number> = {
+  exact: 4,
+  normalized: 3,
+  prefix: 2,
+  fuzzy: 1,
+  none: 0,
+};
+
+const NUM_MATCH_RANK: Record<NumberMatchType, number> = {
+  exact: 3,
+  prefix: 2,
+  nearest: 1,
+  none: 0,
+};
+
+export interface EdgeAnzSearchResponse extends EdgeSearchResponse {
+  countries: ("NZ" | "AU")[];
+  bias?: "NZ" | "AU";
+  datasetVersions: {
+    nz?: string;
+    au?: string;
+  };
+}
+
+/**
+ * Unified trans-Tasman (NZ + AU) search: queries both in-memory Stage 1 indexes
+ * in parallel and merges results by match quality, breaking ties with optional `bias`.
+ */
+export async function edgeSearchAnz(
+  bucket: R2Bucket,
+  nzPrefix: string,
+  auPrefix: string,
+  query: string,
+  limit = 8,
+  bias?: "NZ" | "AU",
+  ttlMs = DEFAULT_MANIFEST_TTL_MS,
+): Promise<EdgeAnzSearchResponse> {
+  const [nzRes, auRes] = await Promise.all([
+    edgeSearch(bucket, nzPrefix, query, limit, ttlMs),
+    edgeSearch(bucket, auPrefix, query, limit, ttlMs),
+  ]);
+
+  const nzScore =
+    (nzRes.exactMatch ? 100 : 0) +
+    MATCH_RANK[nzRes.roadMatchType] * 10 +
+    NUM_MATCH_RANK[nzRes.numberMatchType] * 3 +
+    (nzRes.addresses.length > 0 ? 1 : 0);
+  const auScore =
+    (auRes.exactMatch ? 100 : 0) +
+    MATCH_RANK[auRes.roadMatchType] * 10 +
+    NUM_MATCH_RANK[auRes.numberMatchType] * 3 +
+    (auRes.addresses.length > 0 ? 1 : 0);
+
+  const auFirst =
+    auScore > nzScore || (auScore === nzScore && bias === "AU");
+  const primary = auFirst ? auRes : nzRes;
+  const secondary = auFirst ? nzRes : auRes;
+
+  // Prefer exact/higher-quality matches from primary, then interleave/append secondary
+  const addresses: ResolvedAddress[] = [];
+  if (primary.exactMatch && !secondary.exactMatch) {
+    addresses.push(...primary.addresses, ...secondary.addresses);
+  } else if (primary.addresses.length > 0 && secondary.addresses.length > 0) {
+    const maxLen = Math.max(primary.addresses.length, secondary.addresses.length);
+    for (let i = 0; i < maxLen && addresses.length < limit; i++) {
+      if (i < primary.addresses.length) addresses.push(primary.addresses[i]);
+      if (i < secondary.addresses.length && addresses.length < limit) {
+        addresses.push(secondary.addresses[i]);
+      }
+    }
+  } else {
+    addresses.push(...primary.addresses, ...secondary.addresses);
+  }
+
+  const corridors: CorridorResult[] = [];
+  const maxCorr = Math.max(primary.corridors.length, secondary.corridors.length);
+  for (let i = 0; i < maxCorr && corridors.length < limit; i++) {
+    if (i < primary.corridors.length) corridors.push(primary.corridors[i]);
+    if (i < secondary.corridors.length && corridors.length < limit) {
+      corridors.push(secondary.corridors[i]);
+    }
+  }
+
+  return {
+    query,
+    parsed: primary.parsed,
+    countries: ["NZ", "AU"],
+    ...(bias ? { bias } : {}),
+    datasetVersion: [nzRes.datasetVersion, auRes.datasetVersion]
+      .filter(Boolean)
+      .join(" + "),
+    datasetVersions: {
+      nz: nzRes.datasetVersion,
+      au: auRes.datasetVersion,
+    },
+    exactMatch: nzRes.exactMatch || auRes.exactMatch,
+    roadMatchType:
+      MATCH_RANK[primary.roadMatchType] >= MATCH_RANK[secondary.roadMatchType]
+        ? primary.roadMatchType
+        : secondary.roadMatchType,
+    numberMatchType:
+      NUM_MATCH_RANK[primary.numberMatchType] >=
+      NUM_MATCH_RANK[secondary.numberMatchType]
+        ? primary.numberMatchType
+        : secondary.numberMatchType,
+    corridors: corridors.slice(0, limit),
+    addresses: addresses.slice(0, limit),
+    isNearestFallback:
+      addresses.length > 0 &&
+      primary.isNearestFallback &&
+      secondary.isNearestFallback,
+    telemetry: {
+      coldStart: nzRes.telemetry.coldStart || auRes.telemetry.coldStart,
+      initMs: Number(
+        Math.max(nzRes.telemetry.initMs, auRes.telemetry.initMs).toFixed(2),
+      ),
+      stage1Ms: Number(
+        (nzRes.telemetry.stage1Ms + auRes.telemetry.stage1Ms).toFixed(2),
+      ),
+      stage2Ms: Number(
+        Math.max(nzRes.telemetry.stage2Ms, auRes.telemetry.stage2Ms).toFixed(2),
+      ),
+      r2RangeBytes: nzRes.telemetry.r2RangeBytes + auRes.telemetry.r2RangeBytes,
+      corridorsScanned:
+        nzRes.telemetry.corridorsScanned + auRes.telemetry.corridorsScanned,
+    },
+  };
+}
+
+/**
+ * Unified trans-Tasman reverse geocode: routes automatically to NZ or AU based
+ * on the coordinate's bounding box with 0 wasted cross-country R2 reads.
+ */
+export async function edgeReverseGeocodeAnz(
+  bucket: R2Bucket,
+  nz: { prefix: string; bbox: DatasetBbox },
+  au: { prefix: string; bbox: DatasetBbox },
+  lat: number,
+  lon: number,
+  limit = 5,
+  probeCorridors = 5,
+  maxDistanceMeters = 5000,
+  ttlMs = DEFAULT_MANIFEST_TTL_MS,
+): Promise<EdgeReverseGeocodeResponse & { country?: "NZ" | "AU" }> {
+  if (!isValidWgs84(lat, lon)) {
+    throw new RangeError(
+      `Invalid WGS84 coordinates: lat=${String(lat)}, lon=${String(lon)}`,
+    );
+  }
+
+  if (isWithinDatasetBbox(lat, lon, nz.bbox)) {
+    const res = await edgeReverseGeocode(
+      bucket,
+      nz.prefix,
+      lat,
+      lon,
+      limit,
+      probeCorridors,
+      maxDistanceMeters,
+      ttlMs,
+      nz.bbox,
+    );
+    return { ...res, country: "NZ" };
+  }
+
+  if (isWithinDatasetBbox(lat, lon, au.bbox)) {
+    const res = await edgeReverseGeocode(
+      bucket,
+      au.prefix,
+      lat,
+      lon,
+      limit,
+      probeCorridors,
+      maxDistanceMeters,
+      ttlMs,
+      au.bbox,
+    );
+    return { ...res, country: "AU" };
+  }
+
+  return {
+    lat,
+    lon,
+    matches: [],
+    outOfCoverage: true,
+    telemetry: {
+      coldStart: false,
+      initMs: 0,
+      stage1Ms: 0,
+      stage2Ms: 0,
+      r2RangeBytes: 0,
+      corridorsProbed: 0,
+    },
+  };
+}
