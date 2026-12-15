@@ -619,6 +619,85 @@ const baseManifest = JSON.parse(
   }
 
   console.log(`✅ 8. Multi-country AU + NZ Worker routing, MCP parity, atomic AU Parquet & isolation${hasLocalAu ? " (incl. live 16.15M AU index)" : ""}: PASS`);
+
+  // --- 9. Unified /anz-address/* trans-Tasman search, auto-routed reverse, MCP & dual attribution ---
+  const rAnzRedir = await worker.fetch(new Request("https://cosm.kiwi/anz-address"), env);
+  assert(rAnzRedir.status === 301 && rAnzRedir.headers.get("location") === "https://cosm.kiwi/anz-address/", "Expected 301 redirect for /anz-address");
+
+  const rAnzHtml = await worker.fetch(new Request("https://cosm.kiwi/anz-address/"), env);
+  const anzHtml = await rAnzHtml.text();
+  assert(
+    rAnzHtml.status === 200 &&
+      anzHtml.includes("LINZ Data Service") &&
+      anzHtml.includes("G-NAF © Geoscape Australia") &&
+      anzHtml.includes("Australian Privacy Principles"),
+    "ANZ demo page must display both LINZ CC BY 4.0 and full G-NAF EULA attribution",
+  );
+
+  // 9a. ANZ MCP tools/list
+  const rAnzList = await worker.fetch(
+    new Request("https://cosm.kiwi/anz-address/mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    }),
+    env,
+  );
+  const anzListJson = (await rAnzList.json()) as any;
+  const anzTools = (anzListJson.result?.tools || []).map((t: any) => t.name);
+  assert(
+    anzTools.includes("anz_address_search") &&
+      anzTools.includes("anz_address_geocode") &&
+      anzTools.includes("anz_address_reverse_geocode"),
+    `ANZ MCP must expose anz_address_* tools, got ${JSON.stringify(anzTools)}`,
+  );
+
+  // 9b. Null Island on /anz-address/api/reverse -> 0 R2 reads
+  r2Reads = 0;
+  const rAnzOff = await worker.fetch(
+    new Request("https://cosm.kiwi/anz-address/api/reverse?lat=0&lon=0"),
+    env,
+  );
+  const anzOff = (await rAnzOff.json()) as any;
+  assert(rAnzOff.status === 200 && anzOff.outOfCoverage === true && r2Reads === 0, "Null Island must be outOfCoverage with 0 R2 reads on ANZ");
+
+  // 9c. Full live trans-Tasman checks when local search_index_au is present
+  if (hasLocalAu) {
+    const rAnzNz = await worker.fetch(
+      new Request("https://cosm.kiwi/anz-address/api/search?q=55+Cable+Street+Wellington"),
+      env,
+    );
+    const anzNz = (await rAnzNz.json()) as any;
+    assert(anzNz.exactMatch === true && anzNz.addresses[0]?.suburb === "Te Aro", "ANZ search must resolve NZ address");
+
+    const rAnzAu = await worker.fetch(
+      new Request("https://cosm.kiwi/anz-address/api/search?q=100+George+Street+The+Rocks"),
+      env,
+    );
+    const anzAu = (await rAnzAu.json()) as any;
+    assert(anzAu.exactMatch === true && anzAu.addresses[0]?.postcode === "2000", "ANZ search must resolve AU address");
+
+    // Auto-routed reverse geocode: Wellington -> NZ, Canberra -> AU
+    const rRevNz = await worker.fetch(
+      new Request("https://cosm.kiwi/anz-address/api/reverse?lat=-41.290659&lon=174.78167&limit=1"),
+      env,
+    );
+    const revNz = (await rRevNz.json()) as any;
+    assert(revNz.country === "NZ" && revNz.matches[0]?.address.suburb === "Te Aro", "ANZ reverse must auto-route Wellington to NZ");
+
+    const rRevAu = await worker.fetch(
+      new Request("https://cosm.kiwi/anz-address/api/reverse?lat=-35.3082&lon=149.1244&limit=1"),
+      env,
+    );
+    const revAu = (await rRevAu.json()) as any;
+    assert(revAu.country === "AU" && revAu.matches[0]?.distanceMeters < 500, "ANZ reverse must auto-route Canberra to AU");
+
+    const rHealth = await worker.fetch(new Request("https://cosm.kiwi/anz-address/api/health"), env);
+    const health = (await rHealth.json()) as any;
+    assert(health.ok === true && health.manifest.addresses_count > 18_000_000, `Expected >18M combined ANZ addresses, got ${health.manifest?.addresses_count}`);
+  }
+
+  console.log(`✅ 9. Unified /anz-address/* trans-Tasman search, auto-routed reverse, MCP & dual attribution${hasLocalAu ? " (incl. 18.58M combined NZ+AU)" : ""}: PASS`);
 }
 
 console.log("\n🎉 All production-hardening regression tests passed.");

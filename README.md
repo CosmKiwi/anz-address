@@ -273,7 +273,10 @@ bun run audit:coords    # Differential CSV vs .bin coordinate error distribution
 
 ---
 
-## Licensing & LINZ Data Attribution
+## Licensing & Data Attribution
 
 - **Code:** [MIT License](./LICENSE)
-- **Address Data:** Contains data sourced from the **Land Information New Zealand (LINZ) Data Service** (`NZ Addresses`, Layer ID `123113`), licensed for reuse under **Creative Commons Attribution 4.0 International (CC BY 4.0)**, Crown Copyright. Attribution to Land Information New Zealand must be retained when redistributing or using the address dataset.
+- **New Zealand Address Data:** Contains data sourced from the **Land Information New Zealand (LINZ) Data Service** (`NZ Addresses`, Layer ID `123113`), licensed for reuse under **Creative Commons Attribution 4.0 International (CC BY 4.0)**, Crown Copyright. Attribution to Land Information New Zealand must be retained when redistributing or using the NZ address dataset.
+- **Australian Address Data:** Incorporates or developed using **G-NAF © Geoscape Australia** licensed by the Commonwealth of Australia under the **Open Geo-coded National Address File (G-NAF) End User Licence Agreement** (based on CC BY 4.0).
+  - **Mail-Sending Restriction:** The open G-NAF data must not be used for the generation of an address or the compilation of an address for the sending of mail unless the user has verified that each address to be used for the sending of mail is capable of receiving mail by reference to a secondary source of information.
+  - **Privacy:** End users must only use the data in ways that are consistent with the **Australian Privacy Principles** issued under the *Privacy Act 1988 (Cth)*.

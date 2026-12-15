@@ -1,9 +1,15 @@
 import { isValidWgs84 } from "@cosmkiwi/nz-address";
-import { resolveDatasetForPath } from "./datasets.js";
+import { buildDatasetConfigs, resolveDatasetForPath } from "./datasets.js";
 import { renderDemoHtml } from "./demo-html.js";
 import type { Env } from "./env.js";
 import { handleMcpRequest } from "./mcp.js";
-import { edgeReverseGeocode, edgeSearch, getIsolateIndex } from "./r2-engine.js";
+import {
+  edgeReverseGeocode,
+  edgeReverseGeocodeAnz,
+  edgeSearch,
+  edgeSearchAnz,
+  getIsolateIndex,
+} from "./r2-engine.js";
 
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -136,9 +142,11 @@ export default {
     }
 
     const url = new URL(request.url);
+    const configs = buildDatasetConfigs(env);
     const { dataset, subPath, needsTrailingSlashRedirect } =
       resolveDatasetForPath(url.pathname, env);
     const { basePath, r2Prefix: prefix } = dataset;
+    const isAnz = dataset.country === "ANZ";
 
     if (needsTrailingSlashRedirect) {
       return Response.redirect(`${url.origin}${basePath}/`, 301);
@@ -205,23 +213,34 @@ export default {
       return withCors(new Response("Not found", { status: 404 }));
     }
 
-    // 4. Edge REST API: GET /api/search?q=...&limit=8
+    // 4. Edge REST API: GET /api/search?q=...&limit=8(&bias=nz|au on /anz-address)
     if (subPath === "/api/search" && request.method === "GET") {
       const q = (url.searchParams.get("q") || "").trim();
       const limit = Math.min(
         25,
         Math.max(1, Number.parseInt(url.searchParams.get("limit") || "8", 10)),
       );
+      const rawBias = (url.searchParams.get("bias") || "").toUpperCase();
+      const bias = rawBias === "NZ" || rawBias === "AU" ? rawBias : undefined;
       if (!q) {
         return withCors(
           Response.json({ error: "Missing query parameter: q" }, { status: 400 }),
         );
       }
       try {
-        const result = await edgeSearch(env.ADDRESS_BUCKET, prefix, q, limit);
+        const result = isAnz
+          ? await edgeSearchAnz(
+              env.ADDRESS_BUCKET,
+              configs.nz.r2Prefix,
+              configs.au.r2Prefix,
+              q,
+              limit,
+              bias,
+            )
+          : await edgeSearch(env.ADDRESS_BUCKET, prefix, q, limit);
         return withCors(Response.json(result));
       } catch (err) {
-        console.error("[nz-address] /api/search error:", err);
+        console.error(`[${dataset.country}] /api/search error:`, err);
         return withCors(
           Response.json({ error: "Internal search error" }, { status: 500 }),
         );
@@ -250,20 +269,29 @@ export default {
         );
       }
       try {
-        const result = await edgeReverseGeocode(
-          env.ADDRESS_BUCKET,
-          prefix,
-          lat,
-          lon,
-          limit,
-          5,
-          5000,
-          undefined,
-          dataset.bbox,
-        );
+        const result = isAnz
+          ? await edgeReverseGeocodeAnz(
+              env.ADDRESS_BUCKET,
+              { prefix: configs.nz.r2Prefix, bbox: configs.nz.bbox },
+              { prefix: configs.au.r2Prefix, bbox: configs.au.bbox },
+              lat,
+              lon,
+              limit,
+            )
+          : await edgeReverseGeocode(
+              env.ADDRESS_BUCKET,
+              prefix,
+              lat,
+              lon,
+              limit,
+              5,
+              5000,
+              undefined,
+              dataset.bbox,
+            );
         return withCors(Response.json(result));
       } catch (err) {
-        console.error("[nz-address] /api/reverse error:", err);
+        console.error(`[${dataset.country}] /api/reverse error:`, err);
         return withCors(
           Response.json(
             { error: "Internal reverse geocode error" },
@@ -276,6 +304,38 @@ export default {
     // 6. Health / dataset version endpoint
     if (subPath === "/api/health" && request.method === "GET") {
       try {
+        if (isAnz) {
+          const [nz, au] = await Promise.all([
+            getIsolateIndex(env.ADDRESS_BUCKET, configs.nz.r2Prefix),
+            getIsolateIndex(env.ADDRESS_BUCKET, configs.au.r2Prefix),
+          ]);
+          const nzCount = Number(nz.state.manifest.addresses_count || 0);
+          const auCount = Number(au.state.manifest.addresses_count || 0);
+          return withCors(
+            Response.json({
+              ok: true,
+              country: "ANZ",
+              coldStart: nz.coldStart || au.coldStart,
+              initMs: Number(Math.max(nz.initMs, au.initMs).toFixed(2)),
+              manifest: {
+                version: nz.state.manifest.version,
+                country: "ANZ",
+                data_version: `${nz.state.manifest.data_version} + ${au.state.manifest.data_version}`,
+                artifact_prefix: `${nz.state.manifest.artifact_prefix} / ${au.state.manifest.artifact_prefix}`,
+                addresses_count: nzCount + auCount,
+                created_at:
+                  String(nz.state.manifest.created_at || "") >=
+                  String(au.state.manifest.created_at || "")
+                    ? nz.state.manifest.created_at
+                    : au.state.manifest.created_at,
+              },
+              datasets: {
+                nz: nz.state.manifest,
+                au: au.state.manifest,
+              },
+            }),
+          );
+        }
         const { state, coldStart, initMs } = await getIsolateIndex(
           env.ADDRESS_BUCKET,
           prefix,
@@ -289,7 +349,7 @@ export default {
           }),
         );
       } catch (err) {
-        console.error("[nz-address] /api/health error:", err);
+        console.error(`[${dataset.country}] /api/health error:`, err);
         return withCors(
           Response.json(
             { ok: false, error: "Index unavailable" },
@@ -301,7 +361,12 @@ export default {
 
     // 7. MCP Streamable HTTP JSON-RPC endpoint
     if (subPath === "/mcp" && request.method === "POST") {
-      const res = await handleMcpRequest(request, env.ADDRESS_BUCKET, dataset);
+      const res = await handleMcpRequest(
+        request,
+        env.ADDRESS_BUCKET,
+        dataset,
+        configs,
+      );
       return withCors(res);
     }
 

@@ -11,9 +11,12 @@ export function renderDemoHtml(datasetOrBasePath: DatasetConfig | string): strin
   const cleanBase = dataset.basePath.replace(/\/$/, "");
   const d = dataset.demo;
   const isAu = dataset.country === "AU";
-  const otherLink = isAu
-    ? `<a href="/nz-address/" style="color:#2563eb;text-decoration:none;font-weight:600;">Switch to NZ (&rarr;)</a>`
-    : `<a href="/au-address/" style="color:#2563eb;text-decoration:none;font-weight:600;">Try AU G-NAF (&rarr;)</a>`;
+  const isAnz = dataset.country === "ANZ";
+  const otherLink = isAnz
+    ? `<a href="/nz-address/" style="color:#2563eb;text-decoration:none;font-weight:600;">NZ Only</a> &middot; <a href="/au-address/" style="color:#2563eb;text-decoration:none;font-weight:600;">AU Only</a>`
+    : isAu
+      ? `<a href="/nz-address/" style="color:#2563eb;text-decoration:none;font-weight:600;">NZ</a> &middot; <a href="/anz-address/" style="color:#2563eb;text-decoration:none;font-weight:600;">ANZ Combined (&rarr;)</a>`
+      : `<a href="/au-address/" style="color:#2563eb;text-decoration:none;font-weight:600;">AU</a> &middot; <a href="/anz-address/" style="color:#2563eb;text-decoration:none;font-weight:600;">ANZ Combined (&rarr;)</a>`;
   const presetButtons = d.presets
     .map(
       (p) =>
@@ -332,7 +335,7 @@ export function renderDemoHtml(datasetOrBasePath: DatasetConfig | string): strin
 
       <div class="grid">
         <section class="card">
-          <h2>Tier 1: Local Client + HTTP 206 Range</h2>
+          <h2>${isAnz ? "Tier 1: Web Component (ANZ Edge Mode)" : "Tier 1: Local Client + HTTP 206 Range"}</h2>
           <p class="subtitle">
             ${d.tier1Subtitle}
           </p>
@@ -409,7 +412,20 @@ export function renderDemoHtml(datasetOrBasePath: DatasetConfig | string): strin
           <code>${parquetSortOrder}</code>) — zero API key required.
         </p>
         <div id="parquet-meta" class="telemetry">Loading Parquet size, SHA-256 &amp; freshness metadata from /api/health...</div>
-        <pre><code># Fixed latest Parquet URL (atomically pinned to active manifest.json)
+        <pre><code>${
+          isAnz
+            ? `# Fixed latest Parquet URLs (NZ LINZ + AU G-NAF)
+https://cosm.kiwi/nz-address/data/nz-addresses.parquet
+https://cosm.kiwi/au-address/data/au-addresses.parquet
+
+# Freshness &amp; integrity metadata
+https://cosm.kiwi/nz-address/data/manifest.json
+https://cosm.kiwi/au-address/data/manifest.json
+
+# @cosmkiwi/bun-polars (remote HTTP Range scan across NZ &amp; AU)
+using nz = LazyFrame.scanParquet("https://cosm.kiwi/nz-address/data/nz-addresses.parquet");
+using au = LazyFrame.scanParquet("https://cosm.kiwi/au-address/data/au-addresses.parquet");`
+            : `# Fixed latest Parquet URL (atomically pinned to active manifest.json)
 https://cosm.kiwi${cleanBase}/data/${pqFile}
 
 # Freshness &amp; integrity metadata (data_version, created_at, artifact_prefix, sha256, bytes)
@@ -425,7 +441,8 @@ WHERE ${d.parquetSampleWhere};
 
 # Python Polars
 pl.scan_parquet("https://cosm.kiwi${cleanBase}/data/${pqFile}") \\
-  .filter(${isAu ? `pl.col("state") == "NSW"` : `pl.col("territorial_authority") == "Wellington City"`}).collect()</code></pre>
+  .filter(${isAu ? `pl.col("state") == "NSW"` : `pl.col("territorial_authority") == "Wellington City"`}).collect()`
+        }</code></pre>
       </section>
 
       <section class="card">
@@ -477,6 +494,10 @@ POST https://cosm.kiwi${cleanBase}/mcp</code></pre>
           if (pq) {
             const mb = (pq.bytes / 1024 / 1024).toFixed(2);
             pqMeta.textContent = \`Active Parquet: \${mb} MB (Zstd) | Dataset: \${m.data_version} | Updated: \${m.created_at} | SHA-256: \${pq.sha256.slice(0, 16)}...\`;
+          } else if (data.datasets?.nz && data.datasets?.au) {
+            const nzMb = ((data.datasets.nz.files?.["nz-addresses.parquet"]?.bytes || 0) / 1024 / 1024).toFixed(2);
+            const auMb = ((data.datasets.au.files?.["au-addresses.parquet"]?.bytes || 0) / 1024 / 1024).toFixed(2);
+            pqMeta.textContent = \`NZ Parquet: \${nzMb} MB (\${data.datasets.nz.data_version}) | AU Parquet: \${auMb} MB (\${data.datasets.au.data_version})\`;
           } else {
             pqMeta.textContent = \`Dataset: \${m.data_version} (Parquet not bundled in this snapshot)\`;
           }

@@ -680,8 +680,8 @@
           ? `G-NAF © Geoscape Australia${ver}`
           : `LINZ NZ Addresses (CC BY 4.0)${ver}`}
         {@const fullAttrib = isAu
-          ? `Powered by @cosmkiwi/nz-address (${effectiveMode} mode)${ver}. Incorporates or developed using G-NAF © Geoscape Australia licensed by the Commonwealth of Australia under the Open G-NAF EULA.`
-          : `Powered by @cosmkiwi/nz-address (${effectiveMode} mode)${ver}. Sourced from LINZ NZ Addresses (CC BY 4.0); excludes postcodes & PO Boxes.`}
+          ? `Powered by @cosmkiwi/nz-address (${effectiveMode} mode)${ver}. Incorporates or developed using G-NAF © Geoscape Australia licensed by the Commonwealth of Australia under the Open Geo-coded National Address File (G-NAF) End User Licence Agreement.`
+          : `Powered by @cosmkiwi/nz-address (${effectiveMode} mode)${ver}. Contains data sourced from the LINZ Data Service licensed for reuse under CC BY 4.0 (excludes postcodes & PO Boxes).`}
         <div class="nz-addr-attrib">
           <span>{shortAttrib}</span>
           <button

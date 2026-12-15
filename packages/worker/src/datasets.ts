@@ -1,6 +1,6 @@
 import type { Env } from "./env.js";
 
-export type DatasetCountry = "NZ" | "AU";
+export type DatasetCountry = "NZ" | "AU" | "ANZ";
 
 export interface DatasetBbox {
   latMin: number;
@@ -72,11 +72,12 @@ export function isWithinDatasetBbox(
   );
 }
 
-export function buildDatasetConfigs(env: Partial<Env>): Record<"nz" | "au", DatasetConfig> {
+export function buildDatasetConfigs(env: Partial<Env>): Record<"nz" | "au" | "anz", DatasetConfig> {
   const nzBasePath = (env.BASE_PATH ?? "/nz-address").replace(/\/$/, "");
   const nzR2Prefix = (env.R2_PREFIX ?? "v1").replace(/^\/|\/$/g, "");
   const auBasePath = "/au-address";
   const auR2Prefix = "au/v1";
+  const anzBasePath = "/anz-address";
 
   const nz: DatasetConfig = {
     country: "NZ",
@@ -122,7 +123,7 @@ export function buildDatasetConfigs(env: Partial<Env>): Record<"nz" | "au", Data
       mcpPrefixQuery: "55 Cable St",
       parquetSampleWhere: `territorial_authority = 'Wellington City'`,
       footerAttribution:
-        "Code: MIT License · Address Data: LINZ Data Service (NZ Addresses, Layer 123113), CC BY 4.0 Crown Copyright.",
+        "Code: MIT License · Contains data sourced from the LINZ Data Service licensed for reuse under CC BY 4.0 (NZ Addresses, Layer 123113).",
       tier1Mode: "local",
       tier1Subtitle:
         "<code>&lt;nz-address-search&gt;</code> lazy-loads the ~2.0 MB index once, searches locally in &lt;0.5 ms, and Range-fetches ~600 B on select.",
@@ -173,14 +174,62 @@ export function buildDatasetConfigs(env: Partial<Env>): Record<"nz" | "au", Data
       mcpPrefixQuery: "100 St Georges Tce Perth",
       parquetSampleWhere: `state = 'NSW' AND locality = 'SYDNEY'`,
       footerAttribution:
-        "Code: MIT License · Incorporates or developed using G-NAF © Geoscape Australia licensed by the Commonwealth of Australia under the Open G-NAF EULA (CC BY 4.0 with mail-sending restriction).",
+        "Code: MIT License · Incorporates or developed using G-NAF © Geoscape Australia licensed by the Commonwealth of Australia under the Open Geo-coded National Address File (G-NAF) End User Licence Agreement (CC BY 4.0; must not be used for sending mail without secondary verification; subject to Australian Privacy Principles, Privacy Act 1988 (Cth)).",
       tier1Mode: "local",
       tier1Subtitle:
         "<code>&lt;nz-address-search&gt;</code> lazy-loads the ~11.2 MB AU index on focus (~4.5 MB gzip), searches 16.15M addresses locally in &lt;0.5 ms, and Range-fetches ~350 B on select. <em>(For AU web forms, Tier 2 Edge Mode is recommended.)</em>",
     },
   };
 
-  return { nz, au };
+  const anz: DatasetConfig = {
+    country: "ANZ",
+    basePath: anzBasePath,
+    r2Prefix: nzR2Prefix,
+    bundlePrefix: nzR2Prefix,
+    parquetFile: "",
+    attributionFile: "",
+    allowedDataFiles: new Set<string>(),
+    bbox: {
+      latMin: -48.5,
+      latMax: -7.5,
+      lonMin: 95.5,
+      lonMax: 184.5,
+      wrapAntimeridian: true,
+    },
+    mcpServerName: "anz-address-mcp",
+    mcpToolPrefix: "anz_address",
+    mcpCountryLabel: "New Zealand and Australia",
+    mcpSourceLabel: "LINZ + G-NAF",
+    mcpExampleLat: -41.290659,
+    mcpExampleLon: 174.78167,
+    demo: {
+      title: "ANZ Address — Trans-Tasman Edge & MCP | cosm.kiwi",
+      heading: "@cosmkiwi/anz-address",
+      tagline:
+        "Zero-API-key trans-Tasman address infrastructure — <strong>18.59M+</strong> addresses across New Zealand (LINZ) and Australia (G-NAF) queried in parallel at the Cloudflare Edge with automatic country-routed reverse geocoding and unified MCP.",
+      placeholder: "Enter a New Zealand or Australian address...",
+      defaultReverseLat: -41.290659,
+      defaultReverseLon: 174.78167,
+      presets: [
+        { label: "Te Papa (NZ)", lat: -41.290659, lon: 174.78167 },
+        { label: "The Rocks, Sydney (AU)", lat: -33.859456, lon: 151.209123 },
+        { label: "Sky Tower (NZ)", lat: -36.8485, lon: 174.7633 },
+        { label: "Parliament, Canberra (AU)", lat: -35.3082, lon: 149.1244 },
+        { label: "Null Island (0 R2 reads)", lat: 0, lon: 0 },
+      ],
+      mcpExactQuery: "55 Cable Street Wellington",
+      mcpTypoQuery: "100 Georg Street The Rocks",
+      mcpPrefixQuery: "100 St Georges Tce Perth",
+      parquetSampleWhere: `state = 'NSW' AND locality = 'SYDNEY'`,
+      footerAttribution:
+        "Code: MIT License · NZ Data: Contains data sourced from the LINZ Data Service licensed for reuse under CC BY 4.0 (Layer 123113) · AU Data: Incorporates or developed using G-NAF © Geoscape Australia licensed by the Commonwealth of Australia under the Open Geo-coded National Address File (G-NAF) End User Licence Agreement (CC BY 4.0; no mail-sending without secondary verification; subject to Australian Privacy Principles, Privacy Act 1988 (Cth)).",
+      tier1Mode: "edge",
+      tier1Subtitle:
+        "<code>&lt;nz-address-search mode=&quot;edge&quot;&gt;</code> downloads 0 KB to the browser and searches both NZ (2.43M) and AU (16.15M) in parallel via <code>/anz-address/api/search</code>.",
+    },
+  };
+
+  return { nz, au, anz };
 }
 
 export function resolveDatasetForPath(
@@ -188,7 +237,7 @@ export function resolveDatasetForPath(
   env: Partial<Env>,
 ): { dataset: DatasetConfig; subPath: string; needsTrailingSlashRedirect: boolean } {
   const configs = buildDatasetConfigs(env);
-  for (const dataset of [configs.au, configs.nz]) {
+  for (const dataset of [configs.anz, configs.au, configs.nz]) {
     if (dataset.basePath && pathname === dataset.basePath) {
       return { dataset, subPath: "/", needsTrailingSlashRedirect: true };
     }

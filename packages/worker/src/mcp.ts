@@ -1,7 +1,12 @@
 import { isValidWgs84 } from "@cosmkiwi/nz-address";
 import { buildDatasetConfigs, type DatasetConfig } from "./datasets.js";
 import type { R2Bucket } from "./env.js";
-import { edgeReverseGeocode, edgeSearch } from "./r2-engine.js";
+import {
+  edgeReverseGeocode,
+  edgeReverseGeocodeAnz,
+  edgeSearch,
+  edgeSearchAnz,
+} from "./r2-engine.js";
 
 interface JsonRpcRequest {
   jsonrpc?: string;
@@ -14,6 +19,17 @@ function buildMcpTools(dataset: DatasetConfig) {
   const p = dataset.mcpToolPrefix;
   const country = dataset.mcpCountryLabel;
   const source = dataset.mcpSourceLabel;
+  const biasProp =
+    dataset.country === "ANZ"
+      ? {
+          bias: {
+            type: "string",
+            enum: ["NZ", "AU"],
+            description:
+              "Optional country tie-breaker bias when both NZ and AU match equally.",
+          },
+        }
+      : {};
   return [
     {
       name: `${p}_search`,
@@ -30,6 +46,7 @@ function buildMcpTools(dataset: DatasetConfig) {
             description:
               "Maximum number of results to return (default 8, max 25).",
           },
+          ...biasProp,
         },
         required: ["query"],
       },
@@ -44,6 +61,7 @@ function buildMcpTools(dataset: DatasetConfig) {
             type: "string",
             description: `Full or partial ${country} street address including house or unit number.`,
           },
+          ...biasProp,
         },
         required: ["address"],
       },
@@ -95,13 +113,16 @@ export async function handleMcpRequest(
   request: Request,
   bucket: R2Bucket,
   datasetOrPrefix: DatasetConfig | string,
+  allDatasets?: Record<"nz" | "au" | "anz", DatasetConfig>,
 ): Promise<Response> {
+  const configs = allDatasets ?? buildDatasetConfigs({});
   const dataset: DatasetConfig =
     typeof datasetOrPrefix === "string"
-      ? { ...buildDatasetConfigs({}).nz, r2Prefix: datasetOrPrefix }
+      ? { ...configs.nz, r2Prefix: datasetOrPrefix }
       : datasetOrPrefix;
   const prefix = dataset.r2Prefix;
   const toolPrefix = dataset.mcpToolPrefix;
+  const isAnz = dataset.country === "ANZ";
 
   const contentLength = Number.parseInt(
     request.headers.get("content-length") || "",
@@ -162,6 +183,8 @@ export async function handleMcpRequest(
     if (toolName === `${toolPrefix}_search`) {
       const query = String(args.query || "").trim();
       const limit = Math.min(25, Math.max(1, Number(args.limit) || 8));
+      const rawBias = typeof args.bias === "string" ? args.bias.toUpperCase() : "";
+      const bias = rawBias === "NZ" || rawBias === "AU" ? rawBias : undefined;
       if (!query) {
         return Response.json(
           jsonRpcError(id, -32602, "Missing required argument: query"),
@@ -169,7 +192,16 @@ export async function handleMcpRequest(
         );
       }
 
-      const res = await edgeSearch(bucket, prefix, query, limit);
+      const res = isAnz
+        ? await edgeSearchAnz(
+            bucket,
+            configs.nz.r2Prefix,
+            configs.au.r2Prefix,
+            query,
+            limit,
+            bias,
+          )
+        : await edgeSearch(bucket, prefix, query, limit);
       return Response.json(
         jsonRpcResult(id, {
           content: [{ type: "text", text: JSON.stringify(res, null, 2) }],
@@ -180,6 +212,8 @@ export async function handleMcpRequest(
 
     if (toolName === `${toolPrefix}_geocode`) {
       const address = String(args.address || "").trim();
+      const rawBias = typeof args.bias === "string" ? args.bias.toUpperCase() : "";
+      const bias = rawBias === "NZ" || rawBias === "AU" ? rawBias : undefined;
       if (!address) {
         return Response.json(
           jsonRpcError(id, -32602, "Missing required argument: address"),
@@ -187,7 +221,16 @@ export async function handleMcpRequest(
         );
       }
 
-      const res = await edgeSearch(bucket, prefix, address, 5);
+      const res = isAnz
+        ? await edgeSearchAnz(
+            bucket,
+            configs.nz.r2Prefix,
+            configs.au.r2Prefix,
+            address,
+            5,
+            bias,
+          )
+        : await edgeSearch(bucket, prefix, address, 5);
       const best = res.addresses[0] ?? null;
       const payload = {
         found: best !== null,
@@ -223,17 +266,26 @@ export async function handleMcpRequest(
       const lon = args.lon as number;
       const limit = Math.min(25, Math.max(1, Number(args.limit) || 5));
 
-      const res = await edgeReverseGeocode(
-        bucket,
-        prefix,
-        lat,
-        lon,
-        limit,
-        5,
-        5000,
-        undefined,
-        dataset.bbox,
-      );
+      const res = isAnz
+        ? await edgeReverseGeocodeAnz(
+            bucket,
+            { prefix: configs.nz.r2Prefix, bbox: configs.nz.bbox },
+            { prefix: configs.au.r2Prefix, bbox: configs.au.bbox },
+            lat,
+            lon,
+            limit,
+          )
+        : await edgeReverseGeocode(
+            bucket,
+            prefix,
+            lat,
+            lon,
+            limit,
+            5,
+            5000,
+            undefined,
+            dataset.bbox,
+          );
       return Response.json(
         jsonRpcResult(id, {
           content: [{ type: "text", text: JSON.stringify(res, null, 2) }],
