@@ -7,7 +7,7 @@ import {
   resolveAddress,
 } from "../packages/core/dist/index.js";
 
-const dir = path.resolve("./search_index");
+const dir = path.resolve("./search_index/nz");
 
 function toArrayBuffer(buf: Buffer): ArrayBuffer {
   return buf.buffer.slice(

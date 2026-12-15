@@ -5,13 +5,13 @@ export {
   registerAUAddressElement,
   registerAnzAddressElement,
   registerNZAddressElement,
-} from "./nz-address-search.js";
+} from "./address-search.js";
 export type {
   AddressSearchMode,
   AddressTelemetryEventDetail,
   NZAddressSearchMode,
   NZAddressTelemetryEventDetail,
-} from "./nz-address-search.js";
+} from "./address-search.js";
 export type {
   AddressCountry,
   AddressLeaf,

@@ -1,5 +1,5 @@
 /**
- * Local preview server for packages/worker (cosm.kiwi/nz-address) backed by ./search_index/.
+ * Local preview server for packages/worker (cosm.kiwi/nz-address) backed by ./search_index/nz/.
  * Run: bun run --filter @cosmkiwi/nz-address-worker dev:local
  */
 import fs from "node:fs/promises";
@@ -8,7 +8,7 @@ import type { Env, R2Bucket, R2Range } from "../src/env.js";
 import worker from "../src/index.js";
 
 const ROOT = path.resolve(import.meta.dir, "../../..");
-const INDEX_DIR = path.join(ROOT, "search_index");
+const INDEX_DIR = path.join(ROOT, "search_index/nz");
 const BUNDLE_PATH = path.join(
   ROOT,
   "packages/web-component/dist/nz-address-search.bundle.js",

@@ -8,15 +8,15 @@
  * first, then promotes `<prefix>/manifest.json` last for atomic cutover.
  *
  * Usage:
- *   bun run scripts/upload_r2_wrangler.ts ./search_index_au --prefix au/v1
- *   bun run scripts/upload_r2_wrangler.ts ./search_index --prefix v1
+ *   bun run scripts/upload_r2_wrangler.ts ./search_index/au --prefix au/v1
+ *   bun run scripts/upload_r2_wrangler.ts ./search_index/nz --prefix v1
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
 const args = process.argv.slice(2);
-let indexDirArg = "./search_index";
+let indexDirArg = "./search_index/nz";
 let rootPrefix = "v1";
 let bucket = "nz-address";
 let dryRun = false;

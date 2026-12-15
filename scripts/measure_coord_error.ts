@@ -1,6 +1,6 @@
 /**
  * Differential accuracy audit: compares original LINZ CSV WGS84 coordinates
- * against the decoded quantized coordinates in ./search_index/ across all 2.43M addresses.
+ * against the decoded quantized coordinates in ./search_index/nz/ across all 2.43M addresses.
  *
  * Run: bun run scripts/measure_coord_error.ts
  */
@@ -18,7 +18,7 @@ import {
 } from "../packages/core/dist/index.js";
 
 const csvPath = path.resolve(process.argv[2] || "./data/linz/nz-addresses.csv");
-const indexDir = path.resolve(process.argv[3] || "./search_index");
+const indexDir = path.resolve(process.argv[3] || "./search_index/nz");
 
 function toTitleCase(str: string): string {
   return str

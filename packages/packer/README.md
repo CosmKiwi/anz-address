@@ -17,10 +17,10 @@ Supports both **New Zealand LINZ CSV** (`layer-123113`, 2.43M rows in `~3.2s`) a
 bunx @cosmkiwi/anz-address-pack \
   --country nz \
   --input ./data/linz/nz-addresses.csv \
-  --out ./search_index \
+  --out ./search_index/nz \
   --data-version 2026-12-LINZ \
   --artifact-prefix 2026-12-LINZ-1 \
-  --parquet-out ./search_index/nz-addresses.parquet
+  --parquet-out ./search_index/nz/nz-addresses.parquet
 ```
 
 ### Pack Australia (G-NAF PSV Directory)
@@ -28,10 +28,10 @@ bunx @cosmkiwi/anz-address-pack \
 bunx @cosmkiwi/anz-address-pack \
   --country au \
   --input ./data/gnaf \
-  --out ./search_index_au \
+  --out ./search_index/au \
   --data-version 2026-11-GNAF \
   --artifact-prefix 2026-11-GNAF-1 \
-  --parquet-out ./search_index_au/au-addresses.parquet
+  --parquet-out ./search_index/au/au-addresses.parquet
 ```
 
 ## Output Artifacts (`v4.0` Schema)

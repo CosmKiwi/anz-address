@@ -184,8 +184,8 @@ bun run validate:index
 bun run test:hardening
 
 # Pack local datasets
-bun run packages/packer/src/cli.ts --country nz --input ./data/linz/nz-addresses.csv --out ./search_index --parquet-out ./search_index/nz-addresses.parquet
-bun run packages/packer/src/cli.ts --country au --input ./data/gnaf --out ./search_index_au --parquet-out ./search_index_au/au-addresses.parquet
+bun run packages/packer/src/cli.ts --country nz --input ./data/linz/nz-addresses.csv --out ./search_index/nz --parquet-out ./search_index/nz/nz-addresses.parquet
+bun run packages/packer/src/cli.ts --country au --input ./data/gnaf --out ./search_index/au --parquet-out ./search_index/au/au-addresses.parquet
 ```
 
 ---
