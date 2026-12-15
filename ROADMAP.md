@@ -1,56 +1,55 @@
 # Roadmap
 
-This document tracks what has shipped in `@cosmkiwi/nz-address` (`v0.1.x` – `v0.2.0`) and the phased roadmap for `v4.0` multi-country binary indexes, open Zstd Parquet exports, NZ spatial enrichment, and Australian G-NAF support.
+This document tracks what has shipped (`v0.1.x` – `v0.3.4`) and the planned phases for the `anz-address` parent/sibling package split, NZ spatial enrichment, and future polish.
 
 ---
 
-## Shipped (`v0.1.x` – `v0.2.0`)
+## Shipped (`v0.1.x` – `v0.3.4`)
 
 - **Core Engine (`@cosmkiwi/nz-address`):**
-  - Zero-dependency `O(log N)` binary reader (`v3.0` – `v3.2`) and HTTP `206 Partial Content` Range client.
-  - Natural single-box NZ query parser (`parseAddressQuery`), `maxNum` Stage 1 corridor pruning, bounded Damerau-Levenshtein typo fallback, and NZ aliases (`SH1`–`SH99`, `Mt`/`Pt`/`Saint`, Māori/English dual city names, NFD macron folding).
-  - Reverse geocoding (`reverseGeocode`) with Haversine distance, WGS84 validation, and 0-read NZ bounding-box early exit (including Chatham Islands antimeridian wrap).
-  - Verified differential coordinate accuracy across all 2.43M LINZ addresses: **p50 = `0.389 m`**, **p99.9 = `0.716 m`**, **`99.9995% < 1 m`**.
+  - Zero-dependency `O(log N)` binary reader supporting both **`v3.0`–`v3.2`** and **`v4.0`** multi-country schemas (`12 B` `road_names.bin`, `16 B` `corridors.bin` with `u16 typeId`, `16 B` `suburbs.bin` with `u16 primaryPostcode` hint, `12 B` `numbers.bin` with `u16 unit`, `u16 postcode`, and `u8 geocodeMeta`).
+  - Natural single-box query parser (`parseAddressQuery` supporting up to 5-digit high-rise unit numbers), `maxNum` Stage 1 corridor pruning, bounded Damerau-Levenshtein typo fallback, and NZ aliases (`SH1`–`SH99`, `Mt`/`Pt`/`Saint`, Māori/English dual city names, NFD macron folding).
+  - Programmatic `DatasetMetadata` (`client.metadata`, `client.datasetVersion`, `client.schemaVersion`).
+  - Country-agnostic reverse geocoding (`reverseGeocode`) using manifest bounds for 0-read offshore short-circuiting.
+  - Verified differential coordinate accuracy:
+    - **NZ (2.43M LINZ):** **p50 = `0.389 m`**, **p99.9 = `0.716 m`**, **`99.9995% < 1 m`**.
+    - **AU (16.15M G-NAF):** **p50 = `0.406 m`**, **p99 = `0.713 m`**, **`99.9895%` un-clamped**.
 - **UI Components (`@cosmkiwi/nz-address-svelte`, `@cosmkiwi/nz-address-elements`):**
-  - Svelte 5 (`<AddressComplete />`) and zero-dependency Shadow DOM Web Component (`<nz-address-search>`).
-  - Dual execution modes: **Local Client** (~1.9 MB one-time index + HTTP 206 Range) and **Edge Worker** (`mode="edge"` / `apiUrl`, **0 KB** client binary download with local `parseAddressQuery` pre-filtering).
-- **Cloudflare Edge Worker & MCP Server (`@cosmkiwi/nz-address-worker`):**
-  - Live at **https://cosm.kiwi/nz-address/** — R2 Range mirror, Edge REST API (`/api/search`, `/api/reverse`, `/api/health`), stateless JSON-RPC 2.0 MCP endpoint (`/mcp` with explicit `exactMatch`, `roadMatchType`, `numberMatchType`), and interactive demo.
+  - Svelte 5 (`<AddressComplete />`) and zero-dependency Shadow DOM Web Component (`<nz-address-search>`, `43.5 KB` standalone bundle).
+  - Dual execution modes: **Local Client** (default, lazy-loads on focus + HTTP 206 Range) and **Edge Worker** (`mode="edge"` / `apiUrl`, **0 KB** client binary download).
+  - Auto-detected `ⓘ` attribution footer (`showAttribution` / `show-attribution`) displaying verbatim LINZ CC BY 4.0 or G-NAF EULA attribution.
+- **Multi-Country Cloudflare Edge Worker & MCP Server (`@cosmkiwi/nz-address-worker`):**
+  - Single config-driven Worker serving **18.59M trans-Tasman addresses** across three live surfaces:
+    - **https://cosm.kiwi/nz-address/** (`2.43M` LINZ, `v1/`, `nz-addresses.parquet` `45.7 MB` Zstd, `nz_address_*` MCP)
+    - **https://cosm.kiwi/au-address/** (`16.15M` G-NAF, `au/v1/`, `au-addresses.parquet` `243.9 MB` Zstd with 100% ABS Mesh Block 2026, `au_address_*` MCP)
+    - **https://cosm.kiwi/anz-address/** (parallel NZ + AU Edge search with optional `bias=NZ|AU`, bbox-routed reverse geocoding, `anz_address_*` MCP)
+  - Strict cross-country file isolation, atomic manifest-pinned Parquet routing (`max-age=300` latest alias + `max-age=31536000, immutable` versioned snapshots), and Workers Observability invocation logs.
 - **Native Rust/Polars Packer (`@cosmkiwi/nz-address-pack`):**
-  - Powered by [`@cosmkiwi/bun-polars`](https://github.com/CosmKiwi/bun-polars) (`0.2.1`, Rust Polars 2.x via `bun:ffi`) — packs all **2.43M LINZ addresses in ~1.9–2.1s** (~10× faster than `nodejs-polars`, zero JS row-object materialization, deterministic `ORDER BY` tie-breaking, `road_name_suffix` support).
-- **CI, Releases & Weekly Data Sync:**
-  - Protected `main` CI (`dev` → `main` PR + post-merge checks: build, `NodeNext` typecheck, `svelte-check`, Prettier/ESLint, `bun test`).
-  - Tag-driven Keyless OIDC Trusted Publishing (`release.yml`) with npm provenance across all 4 packages.
-  - Automated weekly Saturday LINZ sync (`update-linz-index.yml`) with pre-cutover validation, coordinate accuracy gate, atomic R2 publication, and GitHub Data Releases (`--latest=false`).
+  - Powered by [`@cosmkiwi/bun-polars`](https://github.com/CosmKiwi/bun-polars) (`0.2.1`) — country-agnostic `write-index.ts` + `ingest-linz-nz.ts` (**`3.2s`** for 2.43M NZ binary + Parquet) and `ingest-gnaf-au.ts` (**`27.3s`** for 16.15M AU binary + MB2026 Parquet).
+  - Synthetic CI round-trip tests for both NZ (`pack.test.ts`) and AU (`gnaf.test.ts`), plus `v3.2 ↔ v4.0` serialized compatibility matrix (`compat.test.ts`) and 9 production-hardening suites (`test_hardening.ts`).
+- **CI, Releases & Automated Data Syncs:**
+  - Protected `main` CI, tag-driven Keyless OIDC Trusted Publishing (`release.yml`) that publishes npm packages + uploads the standalone Web Component bundle to R2 + deploys the Cloudflare Worker in one shot.
+  - Weekly Saturday LINZ sync (`update-linz-index.yml`), quarterly AU G-NAF sync (`update-gnaf-index.yml` + `fetch-gnaf.ts`), and zero-`.env` local OAuth R2 uploader (`scripts/upload_r2_wrangler.ts`).
 
 ---
 
-## Phase 1 (`v0.3.0`) — `v4.0` Multi-Country Binary Schema, Packer Refactor & `nz-addresses.parquet`
+## Next (`v0.4.0`) — `anz-address` Parent Architecture, Sibling Wrappers & Repo Rename
 
-Prepare the core engine and packer for both NZ and Australia without breaking existing `v3.2` readers:
+See [docs/anz-package-design.md](./docs/anz-package-design.md) for the full component prop matrix and migration spec.
 
-1. **`v4.0` Binary Schema (backwards-compatible reader supporting `v3.0`–`v3.2` and `v4.0`):**
-   - `road_names.bin` (**12 B/record**, up from 10 B): widens `corridorCount` from `u8` → `u16` to support high-frequency Australian road names (`> 255` corridors nationally).
-   - `corridors.bin` (**16 B/record**, 0 extra bytes): widens `typeId` from `u8` → `u16` (reclaiming unused `+3` byte) to support 250+ G-NAF street types × 19 suffixes.
-   - `suburbs.bin` (**16 B/record**, 0 extra bytes): reclaims unused `+2..+3` padding bytes for an optional `primaryPostcode: u16` Stage 1 search hint (`0` = none, `1..9999` zero-padded 4-digit) **without splitting corridors**.
-   - `numbers.bin` (**12 B/record**, up from 8 B, all `u16`/`i16` fields cleanly 2-byte aligned):
-     - `num: u16` (+0)
-     - `unit: u16` (+2) — supports high-rise apartments `> 255` (e.g. `1401/75 Victoria Street West`)
-     - `postcode: u16` (+4) — authoritative per-address 4-digit postcode (`0` when unavailable; handles split-postcode streets and partial/inferred coverage with zero corridor splitting)
-     - `suffix: u8` (+6)
-     - `geocodeMeta: u8` (+7) — low 5 bits = G-NAF-aligned `geocodeType` (`0..31`), high 3 bits = `reliability` (`0..6`)
-     - `dx: i16` (+8), `dy: i16` (+10)
-   - `manifest.json` (`v4.0`): adds `country` (`"NZ" | "AU"`), `locality_format`, `geocode_type_map`, and optional `parquet` metadata.
-2. **Country-Agnostic Packer Refactor:**
-   - Split `packages/packer/src/` into `schema.ts`, country-agnostic `write-index.ts`, `ingest-linz-nz.ts`, and `parquet.ts`.
-   - Expose optional `postcode`, `geocodeType`, and `geocodeReliability` on `AddressLeaf` and `ResolvedAddress` in `@cosmkiwi/nz-address`.
-3. **Weekly Open `nz-addresses.parquet` (Pure LINZ CC BY 4.0):**
-   - Emit Zstd-compressed `nz-addresses.parquet` (~50–65 MB) sorted by `(territorial_authority, suburb_locality, road_name, address_number)` with parsed `lon`/`lat` `Float64` columns and row-group sizing tuned for remote HTTP Range pruning.
-   - Serve via Cloudflare Worker (`/nz-address/data/nz-addresses.parquet`, CORS + `Accept-Ranges: bytes` + `application/vnd.apache.parquet`) for direct remote `scanParquet()` from DuckDB, Python Polars, and `@cosmkiwi/bun-polars`, and attach to weekly GitHub Data Releases.
+1. **Parent Package Consolidation (`@cosmkiwi/anz-address*`):**
+   - Move the shared engine, Svelte 5 component, Web Component, and packer into `@cosmkiwi/anz-address`, `@cosmkiwi/anz-address-svelte`, `@cosmkiwi/anz-address-elements` (`<anz-address-search>`), and `@cosmkiwi/anz-address-pack`.
+   - Support `country: "nz" | "au" | "anz"`, **`mode: "local" | "edge"` (default `"local"` for all packages)**, `bias: "nz" | "au"`, `dataUrl` (with `cdnUrl` backwards-compatible alias), `apiUrl`, and `showAttribution`.
+   - Add local multi-country `"anz"` mode in `AddressSearch` (lazy-loads both NZ + AU indexes on focus and merges results in memory using the same quality + `bias` ranking as `edgeSearchAnz()`).
+2. **Thin Country Sibling Wrappers (`@cosmkiwi/nz-address*` & `@cosmkiwi/au-address*`):**
+   - Keep `@cosmkiwi/nz-address*` as ~15-line re-export wrappers pinning `country="nz"`, `mode="local"` (preserving `NZAddressSearch` and `<nz-address-search>` for 100% backwards compatibility).
+   - Add `@cosmkiwi/au-address*` as ~15-line re-export wrappers pinning `country="au"`, `mode="local"` (exposing `AUAddressSearch` and `<au-address-search>`).
+3. **Repository Rename (`CosmKiwi/nz-address` → `CosmKiwi/anz-address`):**
+   - Rename GitHub repository (GitHub auto-redirects old URLs), update `repository` fields in `package.json`, and update npm OIDC Trusted Publisher settings for all published packages.
 
 ---
 
-## Phase 2 (`v0.3.x`) — NZ Spatial Enrichment (`@cosmkiwi/bun-polars` `SpatialIndex`)
+## Phase 2 (`v0.5.0`) — NZ Spatial Enrichment (`@cosmkiwi/bun-polars` `SpatialIndex`)
 
 Enrich `nz-addresses.parquet` (and `v4.0` `geocodeMeta`) using pre-staged EPSG:4326 WKB GeoParquet reference layers in R2 while keeping the base dataset 100% **CC BY 4.0** (LINZ + Stats NZ) and adding **0 bytes** to the autocomplete street index:
 
@@ -65,22 +64,7 @@ Enrich `nz-addresses.parquet` (and `v4.0` `geocodeMeta`) using pre-staged EPSG:4
 
 ---
 
-## Phase 3 (`v0.4.0`) — Australia (G-NAF) & Trans-Tasman Expansion
-
-1. **G-NAF Data Profiling & Ingestion (`ingest-gnaf-au.ts`):**
-   - Profile Nov 2026+ G-NAF GDA2020 (~15.1M principal addresses) with `@cosmkiwi/bun-polars` (verifying cardinality, lot/range addresses, state-by-state `GEOCODE_TYPE_CODE` distribution).
-   - Polars SQL multi-table join over G-NAF `.psv` files (`ADDRESS_DETAIL`, `ADDRESS_DEFAULT_GEOCODE`, `STREET_LOCALITY`, `LOCALITY`, `STATE`, `STREET_SUFFIX_AUT`, `ADDRESS_MESH_BLOCK_2026`).
-2. **Condensed Open `gnaf-gda2020.parquet` + AU Binary Index:**
-   - Publish state-sorted Zstd `gnaf-gda2020.parquet` (~250–350 MB, zero lead-gen form / zero publicity clause, full Open G-NAF EULA attribution & mail-sending restriction notice) + AU `v4.0` binary index to R2 and quarterly GitHub Releases (`update-gnaf-au.yml` via `data.gov.au` CKAN UUID `19432f89-dc3a-4ef3-b943-5326ef1dbecc`).
-3. **Repository Rename & Shared-Core / Country-Facade Packaging:**
-   - Rename `CosmKiwi/nz-address` → `CosmKiwi/anz-address` (GitHub auto-redirects all old `nz-address` URLs; update npm OIDC Trusted Publisher `Repository` field).
-   - Keep **shared, country-agnostic primitives** inside the monorepo (binary reader, query engine, binary writer, Svelte 5 component, Shadow DOM Web Component, Worker/MCP engine) configured by a `CountryProfile` (`"nz"` | `"au"`).
-   - Keep **separate ingestion adapters** (`ingest-linz-nz.ts` weekly + `ingest-gnaf-au.ts` quarterly) and **separate R2 datasets** (`/nz-address/data`, `/au-address/data`) so users never download a country they don't need.
-   - Surface clean **standalone country packages** from the same monorepo (`@cosmkiwi/nz-address*` and `@cosmkiwi/au-address*`, defaulting AU to `mode="edge"` for 0 KB client download), with an optional `@cosmkiwi/anz-address*` multi-country facade (`country={["nz", "au"]}`) if demand warrants it.
-
----
-
-## Phase 4 (`v0.5.x` / Future) — Clean-Room NZ Postcode Inference & Live Benchmarks
+## Future (`v0.6.x+`) — Clean-Room NZ Postcode Inference, Benchmarks & Polish
 
 1. **Optional Clean-Room NZ Postcode Inference (Strictly Separated from Base CC BY 4.0 Build):**
    - Never touch NZ Post's proprietary PNF/PAF datasets.
