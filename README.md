@@ -135,7 +135,7 @@ Every forward search / geocode response returns explicit `exactMatch`, `roadMatc
 
 ## Open Zstd Parquet Datasets (3-URL Public Contract)
 
-Both **NZ LINZ (`45.7 MB` Zstd)** and **AU G-NAF (`243.9 MB` Zstd, 100% ABS Mesh Block 2026)** are published as analytics-ready Zstd Parquet files with CORS and `Accept-Ranges: bytes` for direct remote HTTP `206` Range queries (no API keys required):
+Both **NZ LINZ (`~45.3 MB` Zstd)** and **AU G-NAF (`~243 MB` Zstd, 100% ABS Mesh Block 2026)** are published as analytics-ready Zstd Parquet files (`100,000`-row groups, pre-sorted for row-group pruning) with CORS and `Accept-Ranges: bytes` for direct remote HTTP `206` Range queries (no API keys required):
 
 | Purpose | URL Pattern | Cache Policy |
 | --- | --- | --- |

@@ -30,7 +30,7 @@ This document tracks every shipped milestone (`v0.1.x` → `v0.4.0`) and planned
 
 ---
 
-## `v0.4.0` — `anz-address` Parent Architecture, Sibling Wrappers & Repo Rename *(Implemented / Ready to Tag)*
+## `v0.4.0` — `anz-address` Parent Architecture, Sibling Wrappers & Repo Rename *(Shipped)*
 
 See [docs/anz-package-design.md](./docs/anz-package-design.md) for the full component prop matrix and migration spec.
 
@@ -44,6 +44,9 @@ See [docs/anz-package-design.md](./docs/anz-package-design.md) for the full comp
 - **Visual Branding & Documentation Sync:**
   - Added `assets/anz-address-hero.png` hero banner and per-country Worker favicons/header logos (`/nz-address/icon.png`, `/au-address/icon.png`, `/anz-address/icon.png`).
   - Synced all READMEs, `workspace_consistency.test.ts`, `bump_version.ts`, and `release.yml` (topological 11-package OIDC publish) for `CosmKiwi/anz-address`.
+- **Packer `0.4.x` (`@cosmkiwi/bun-polars@^0.2.2`):**
+  - Tuned Zstd Parquet exports to `rowGroupSize: 100_000` (`compressionLevel: 3`) for ~2.6× finer HTTP `206` Range / `hyparquet` row-group pruning and < 1 MB numeric pages.
+  - Added Parquet-backed binary packing fast-path when `--parquet-out` is set (`2.93s` NZ, `24.54s` AU end-to-end), streaming 4 MB SHA-256 hashing on NZ, and deterministic `ORDER BY` tie-breakers (`address_id` / `gnaf_pid`).
 
 ---
 
