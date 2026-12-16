@@ -22,7 +22,7 @@
     "dev:worker": "bun run --filter @cosmkiwi/nz-address-worker dev:local"
   },
   "devDependencies": {
-    "@cosmkiwi/bun-polars": "^0.2.1",
+    "@cosmkiwi/bun-polars": "^0.2.2",
     "@types/node": "^26.6.11",
     "bun-types": "^1.4.5",
     "typescript": "^7.0.2"

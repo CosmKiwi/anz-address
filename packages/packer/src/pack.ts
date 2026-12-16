@@ -2,9 +2,15 @@ import path from "node:path";
 import {
   exportGnafAuParquet,
   ingestGnafAu,
+  ingestGnafAuFromParquet,
   resolveGnafDirs,
 } from "./ingest-gnaf-au.js";
-import { exportLinzNzParquet, ingestLinzNzCsv } from "./ingest-linz-nz.js";
+import {
+  exportLinzNzParquet,
+  hasLinzExtraColumns,
+  ingestLinzNzCsv,
+  ingestLinzNzFromParquet,
+} from "./ingest-linz-nz.js";
 import {
   AU_PROFILE,
   NZ_PROFILE,
@@ -29,10 +35,15 @@ export {
 export {
   exportGnafAuParquet,
   ingestGnafAu,
+  ingestGnafAuFromParquet,
   resolveGnafDirs,
   type GnafDirs,
 } from "./ingest-gnaf-au.js";
-export { exportLinzNzParquet, ingestLinzNzCsv } from "./ingest-linz-nz.js";
+export {
+  exportLinzNzParquet,
+  ingestLinzNzCsv,
+  ingestLinzNzFromParquet,
+} from "./ingest-linz-nz.js";
 export { writeBinaryIndex, type WriteIndexOptions } from "./write-index.js";
 
 export interface PackOptions {
@@ -58,18 +69,25 @@ export async function packAddresses(
     throw new Error(`Unsupported country ingestion adapter: "${country}"`);
   }
 
+  let parquetPathResolved: string | undefined;
   let parquetMeta: { file: string; bytes: number; sha256: string } | undefined;
   if (options.parquetOut) {
-    const pqPath = path.resolve(options.parquetOut);
-    console.log(`Writing Zstd Parquet export to: ${pqPath}`);
+    parquetPathResolved = path.resolve(options.parquetOut);
+    console.log(`Writing Zstd Parquet export to: ${parquetPathResolved}`);
     parquetMeta =
       country === "AU"
-        ? exportGnafAuParquet(csvPath, pqPath)
-        : exportLinzNzParquet(csvPath, pqPath);
+        ? exportGnafAuParquet(csvPath, parquetPathResolved)
+        : exportLinzNzParquet(csvPath, parquetPathResolved);
   }
 
   const { columns } =
-    country === "AU" ? ingestGnafAu(csvPath) : ingestLinzNzCsv(csvPath);
+    country === "AU"
+      ? parquetPathResolved
+        ? ingestGnafAuFromParquet(parquetPathResolved)
+        : ingestGnafAu(csvPath)
+      : parquetPathResolved && !hasLinzExtraColumns(csvPath)
+        ? ingestLinzNzFromParquet(parquetPathResolved)
+        : ingestLinzNzCsv(csvPath);
   writeBinaryIndex(
     columns,
     outDir,

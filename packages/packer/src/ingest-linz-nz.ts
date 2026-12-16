@@ -8,6 +8,22 @@ import {
 } from "@cosmkiwi/bun-polars";
 import type { CanonicalAddressColumns } from "./schema.js";
 
+function hashFileSha256(filePath: string): { bytes: number; sha256: string } {
+  const stat = fs.statSync(filePath);
+  const hash = crypto.createHash("sha256");
+  const fd = fs.openSync(filePath, "r");
+  try {
+    const buf = Buffer.allocUnsafe(4 * 1024 * 1024);
+    let bytesRead: number;
+    while ((bytesRead = fs.readSync(fd, buf, 0, buf.length, null)) > 0) {
+      hash.update(buf.subarray(0, bytesRead));
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+  return { bytes: stat.size, sha256: hash.digest("hex") };
+}
+
 /**
  * Ingests LINZ NZ Addresses CSV (layer-123113) via Rust Polars SQL into
  * canonical pre-sorted columnar buffers ready for `writeBinaryIndex()`.
@@ -21,11 +37,15 @@ export function ingestLinzNzCsv(csvPath: string): {
 } {
   using raw = LazyFrame.scanCsv(csvPath, { allStrings: true });
   const rawCols = raw.columns;
+  const hasAddressId = rawCols.includes("address_id");
   const hasRoadNameSuffix = rawCols.includes("road_name_suffix");
   const hasPostcode = rawCols.includes("postcode");
   const hasGeocodeType = rawCols.includes("geocode_type_code");
   const hasReliability = rawCols.includes("geocode_reliability");
 
+  const addressIdExpr = hasAddressId
+    ? `COALESCE(TRY_CAST(address_id AS BIGINT), 0)`
+    : `0`;
   const suffixExpr = hasRoadNameSuffix
     ? `TRIM(COALESCE(road_name_suffix, ''))`
     : `''`;
@@ -42,6 +62,7 @@ export function ingestLinzNzCsv(csvPath: string): {
   const sql = `
     WITH parsed AS (
       SELECT
+        ${addressIdExpr} AS address_id,
         TRIM(COALESCE(road_name, '')) AS road_name,
         TRIM(COALESCE(road_name_type, '')) AS road_name_type,
         ${suffixExpr} AS road_name_suffix,
@@ -61,6 +82,7 @@ export function ingestLinzNzCsv(csvPath: string): {
     ),
     clean AS (
       SELECT
+        address_id,
         road_name,
         road_name_type,
         road_name_suffix,
@@ -107,7 +129,8 @@ export function ingestLinzNzCsv(csvPath: string): {
       sfx,
       unit,
       lon,
-      lat
+      lat,
+      address_id
   `;
 
   using filtered = raw.sql(sql);
@@ -134,6 +157,93 @@ export function ingestLinzNzCsv(csvPath: string): {
       geocodeMeta: (cols.geocode_meta as TypedArrayResult).data as Uint8Array,
     },
   };
+}
+
+/**
+ * Fast-path: ingests canonical NZ binary-index columns directly from a freshly
+ * exported `nz-addresses.parquet` instead of re-parsing the raw LINZ CSV.
+ */
+export function ingestLinzNzFromParquet(parquetPath: string): {
+  columns: CanonicalAddressColumns;
+  rowCount: number;
+} {
+  using pq = LazyFrame.scanParquet(parquetPath);
+
+  const sql = `
+    SELECT
+      road_name,
+      road_name_type,
+      road_name_suffix,
+      suburb_locality,
+      town_city,
+      territorial_authority,
+      CASE WHEN lon < 0 THEN lon + 360.0 ELSE lon END AS lon,
+      lat,
+      CAST(CASE WHEN address_number >= 0 AND address_number <= 65535 THEN address_number ELSE 0 END AS USMALLINT) AS num,
+      CAST(
+        CASE
+          WHEN COALESCE(TRY_CAST(unit AS INTEGER), 0) >= 0 AND COALESCE(TRY_CAST(unit AS INTEGER), 0) <= 65535
+          THEN COALESCE(TRY_CAST(unit AS INTEGER), 0)
+          ELSE 0
+        END AS USMALLINT
+      ) AS unit,
+      CAST(0 AS USMALLINT) AS postcode,
+      CAST(0 AS UTINYINT) AS geocode_meta,
+      UPPER(LEFT(TRIM(COALESCE(address_number_suffix, '')), 1)) AS sfx
+    FROM self
+    ORDER BY
+      road_name,
+      suburb_locality,
+      town_city,
+      territorial_authority,
+      road_name_type,
+      road_name_suffix,
+      num,
+      sfx,
+      unit,
+      lon,
+      lat,
+      address_id
+  `;
+
+  using filtered = pq.sql(sql);
+  using df = filtered.collect();
+  const rowCount = df.height;
+  console.log(`Ingesting ${rowCount.toLocaleString()} current addresses (from Parquet)...`);
+  const cols = df.toColumnar();
+
+  return {
+    rowCount,
+    columns: {
+      roadName: cols.road_name as StringView,
+      roadType: cols.road_name_type as StringView,
+      roadSuffix: cols.road_name_suffix as StringView,
+      suburb: cols.suburb_locality as StringView,
+      cityOrState: cols.town_city as StringView,
+      ta: cols.territorial_authority as StringView,
+      sfx: cols.sfx as StringView,
+      lon: (cols.lon as TypedArrayResult).data as Float64Array,
+      lat: (cols.lat as TypedArrayResult).data as Float64Array,
+      num: (cols.num as TypedArrayResult).data as Uint16Array,
+      unit: (cols.unit as TypedArrayResult).data as Uint16Array,
+      postcode: (cols.postcode as TypedArrayResult).data as Uint16Array,
+      geocodeMeta: (cols.geocode_meta as TypedArrayResult).data as Uint8Array,
+    },
+  };
+}
+
+/**
+ * Checks whether a LINZ CSV contains optional enrichment columns not stored in
+ * the base `nz-addresses.parquet` schema.
+ */
+export function hasLinzExtraColumns(csvPath: string): boolean {
+  using raw = LazyFrame.scanCsv(csvPath, { allStrings: true });
+  const rawCols = raw.columns;
+  return (
+    rawCols.includes("postcode") ||
+    rawCols.includes("geocode_type_code") ||
+    rawCols.includes("geocode_reliability")
+  );
 }
 
 /**
@@ -187,17 +297,21 @@ export function exportLinzNzParquet(
       address_number_suffix,
       unit,
       lon,
-      lat
+      lat,
+      address_id
   `;
 
   using q = raw.sql(sql);
-  q.sinkParquet(parquetPath, { compression: "zstd" });
+  q.sinkParquet(parquetPath, {
+    compression: "zstd",
+    compressionLevel: 3,
+    rowGroupSize: 100_000,
+  });
 
-  const buf = fs.readFileSync(parquetPath);
-  const sha256 = crypto.createHash("sha256").update(buf).digest("hex");
+  const { bytes, sha256 } = hashFileSha256(parquetPath);
   return {
     file: path.basename(parquetPath),
-    bytes: buf.byteLength,
+    bytes,
     sha256,
   };
 }
