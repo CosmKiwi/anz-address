@@ -43,7 +43,7 @@ See [ARCHITECTURE.md](../../ARCHITECTURE.md) for exact byte offsets and alignmen
 - `suburbs.bin` (`16 B/record`) — locality, city/state, territorial authority, and optional `u16 primaryPostcode` hint
 - `strings.bin` — deduplicated UTF-8 string pool (preserving LINZ macrons & Title-Cased G-NAF display names)
 - `numbers.bin` (`12 B/record`) — contiguous per-corridor records (`u16 num`, `u16 unit`, `u16 postcode`, `u8 suffix`, `u8 geocodeMeta`, `i16 dx`, `i16 dy`)
-- `{nz,au}-addresses.parquet` *(optional)* — Zstd-compressed analytics-ready Parquet (AU includes 100% ABS `mb_2026_code`)
+- `{nz,au}-addresses.parquet` *(optional)* — Zstd-compressed analytics-ready Parquet (`rowGroupSize: 100,000` for remote HTTP 206 Range / `hyparquet` pruning; AU includes 100% ABS `mb_2026_code`; reused directly for binary packing when `--parquet-out` is set)
 - `manifest.json` — schema `4.0`, `country`, `source`, `license`, `artifact_prefix`, `street_type_map`, `geocode_type_map`, and per-file SHA-256 checksums
 - `LINZ_ATTRIBUTION.txt` / `GNAF_ATTRIBUTION.txt` — mandatory source attribution & license notice
 
