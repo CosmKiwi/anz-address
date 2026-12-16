@@ -167,6 +167,7 @@ export function ingestGnafAu(gnafDir: string): {
     ),
     joined AS (
       SELECT
+        d.ADDRESS_DETAIL_PID AS gnaf_pid,
         s.road_name,
         s.road_name_type,
         TRIM(COALESCE(sa.NAME, s.suffix_code, '')) AS road_name_suffix,
@@ -230,7 +231,8 @@ export function ingestGnafAu(gnafDir: string): {
       sfx,
       unit,
       lon,
-      lat
+      lat,
+      gnaf_pid
   `;
 
   using filtered = LazyFrame.sql(sql, {
@@ -244,6 +246,108 @@ export function ingestGnafAu(gnafDir: string): {
   using df = filtered.collect();
   const rowCount = df.height;
   console.log(`Ingesting ${rowCount.toLocaleString()} active principal AU addresses...`);
+  const cols = df.toColumnar();
+
+  return {
+    rowCount,
+    columns: {
+      roadName: cols.road_name as StringView,
+      roadType: cols.road_name_type as StringView,
+      roadSuffix: cols.road_name_suffix as StringView,
+      suburb: cols.suburb_locality as StringView,
+      cityOrState: cols.town_city as StringView,
+      ta: cols.territorial_authority as StringView,
+      sfx: cols.sfx as StringView,
+      lon: (cols.lon as TypedArrayResult).data as Float64Array,
+      lat: (cols.lat as TypedArrayResult).data as Float64Array,
+      num: (cols.num as TypedArrayResult).data as Uint16Array,
+      unit: (cols.unit as TypedArrayResult).data as Uint16Array,
+      postcode: (cols.postcode as TypedArrayResult).data as Uint16Array,
+      geocodeMeta: (cols.geocode_meta as TypedArrayResult).data as Uint8Array,
+    },
+  };
+}
+
+/**
+ * Fast-path: ingests canonical AU binary-index columns directly from a freshly
+ * exported `au-addresses.parquet` instead of re-joining all 6 raw G-NAF PSV tables.
+ */
+export function ingestGnafAuFromParquet(parquetPath: string): {
+  columns: CanonicalAddressColumns;
+  rowCount: number;
+} {
+  using pq = LazyFrame.scanParquet(parquetPath);
+
+  const gtCase = buildGeocodeTypeCaseSql("geocode_type");
+
+  const sql = `
+    WITH base AS (
+      SELECT
+        gnaf_pid,
+        street_name AS road_name,
+        COALESCE(street_type, '') AS road_name_type,
+        COALESCE(street_suffix, '') AS road_name_suffix,
+        locality AS suburb_locality,
+        state AS town_city,
+        '' AS territorial_authority,
+        lon,
+        lat,
+        COALESCE(number_first, 0) AS raw_num,
+        COALESCE(TRY_CAST(flat_number AS INTEGER), 0) AS raw_flat,
+        COALESCE(TRY_CAST(level_number AS INTEGER), 0) AS raw_level,
+        COALESCE(TRY_CAST(postcode AS INTEGER), 0) AS raw_postcode,
+        UPPER(LEFT(TRIM(COALESCE(number_first_suffix, '')), 1)) AS sfx,
+        COALESCE(geocode_type, '') AS geocode_type
+      FROM self
+    )
+    SELECT
+      road_name,
+      road_name_type,
+      road_name_suffix,
+      suburb_locality,
+      town_city,
+      territorial_authority,
+      lon,
+      lat,
+      CAST(CASE WHEN raw_num >= 0 AND raw_num <= 65535 THEN raw_num ELSE 0 END AS USMALLINT) AS num,
+      CAST(
+        CASE
+          WHEN raw_flat > 0 AND raw_flat <= 65535 THEN raw_flat
+          WHEN raw_level > 0 AND raw_level <= 65535 THEN raw_level
+          ELSE 0
+        END AS USMALLINT
+      ) AS unit,
+      CAST(CASE WHEN raw_postcode > 0 AND raw_postcode <= 9999 THEN raw_postcode ELSE 0 END AS USMALLINT) AS postcode,
+      CAST(
+        (CASE
+          WHEN geocode_type IN ('BAP','FDA','BC','UCM','UC','PAPS','EA','EAS','FCS','DF','PAP','FC','PCM','PC','BCM') THEN 2
+          WHEN geocode_type IN ('GG','STL','CDF') THEN 4
+          WHEN geocode_type = 'LOC' THEN 5
+          ELSE 3
+        END) * 32 + (${gtCase})
+        AS UTINYINT
+      ) AS geocode_meta,
+      sfx
+    FROM base
+    ORDER BY
+      road_name,
+      suburb_locality,
+      town_city,
+      territorial_authority,
+      road_name_type,
+      road_name_suffix,
+      num,
+      sfx,
+      unit,
+      lon,
+      lat,
+      gnaf_pid
+  `;
+
+  using filtered = pq.sql(sql);
+  using df = filtered.collect();
+  const rowCount = df.height;
+  console.log(`Ingesting ${rowCount.toLocaleString()} active principal AU addresses (from Parquet)...`);
   const cols = df.toColumnar();
 
   return {
@@ -406,6 +510,7 @@ export function exportGnafAuParquet(
   lf.sinkParquet(parquetPath, {
     compression: "zstd",
     compressionLevel: 3,
+    rowGroupSize: 100_000,
   });
 
   const stat = fs.statSync(parquetPath);
