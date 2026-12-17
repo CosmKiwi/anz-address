@@ -286,7 +286,7 @@ describe("AU G-NAF packer -> core round-trip", () => {
         using pq = LazyFrame.scanParquet(parquetPath);
         using df = pq.collect();
         expect(df.height).toBe(3);
-        const rows = df.rows();
+        const rows = df.toRows();
         const gansw2 = rows.find((r) => r.gnaf_pid === "GANSW2");
         expect(gansw2?.number_last).toBe(200);
         expect(gansw2?.mb_2026_code).toBe("10000001000");
