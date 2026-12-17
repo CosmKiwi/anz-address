@@ -1,6 +1,6 @@
 {
   "name": "@cosmkiwi/au-address-elements",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Zero-dependency Australian G-NAF Web Component (<au-address-search>) — thin wrapper around @cosmkiwi/anz-address-elements",
   "type": "module",
   "main": "./dist/index.js",

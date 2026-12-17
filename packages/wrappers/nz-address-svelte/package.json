@@ -1,6 +1,6 @@
 {
   "name": "@cosmkiwi/nz-address-svelte",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Svelte 5 New Zealand address autocomplete component (thin NZ wrapper around @cosmkiwi/anz-address-svelte)",
   "type": "module",
   "svelte": "./src/index.js",

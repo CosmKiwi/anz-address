@@ -1,6 +1,6 @@
 {
   "name": "@cosmkiwi/anz-address-elements",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Zero-dependency Web Components (<anz-address-search>, <nz-address-search>, <au-address-search>) for React, Vue, Astro, and vanilla HTML",
   "type": "module",
   "main": "./dist/index.js",

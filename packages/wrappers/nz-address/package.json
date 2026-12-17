@@ -1,6 +1,6 @@
 {
   "name": "@cosmkiwi/nz-address",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "New Zealand address lookup, geocoding, and reverse geocoding engine (thin NZ wrapper around @cosmkiwi/anz-address)",
   "type": "module",
   "main": "./dist/index.js",

@@ -1,6 +1,6 @@
 {
   "name": "@cosmkiwi/anz-address-pack",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "ETL and binary serialization CLI for LINZ NZ and G-NAF AU address datasets (+ Zstd Parquet)",
   "type": "module",
   "main": "./dist/pack.js",
@@ -52,7 +52,7 @@
     "bun": ">=1.2.0"
   },
   "dependencies": {
-    "@cosmkiwi/bun-polars": "^0.2.2",
+    "@cosmkiwi/bun-polars": "^0.2.3",
     "commander": "^12.1.0"
   },
   "license": "MIT"

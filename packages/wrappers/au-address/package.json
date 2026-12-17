@@ -1,6 +1,6 @@
 {
   "name": "@cosmkiwi/au-address",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Australian G-NAF address lookup, geocoding, and reverse geocoding engine (thin AU wrapper around @cosmkiwi/anz-address)",
   "type": "module",
   "main": "./dist/index.js",
