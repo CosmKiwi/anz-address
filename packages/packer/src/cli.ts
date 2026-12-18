@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import fs from "node:fs";
 import path from "node:path";
 import { Command } from "commander";
 import { packAddresses } from "./pack.js";
@@ -14,6 +15,11 @@ program
   .option("--data-version <tag>", "Dataset version tag (e.g. 2026-12-LINZ or 2026-11-GNAF)")
   .option("--artifact-prefix <prefix>", "Immutable artifact subpath written to manifest.json")
   .option("--parquet-out <path>", "Optional output path for clean Zstd Parquet export")
+  .option(
+    "--meshblock-parquet <path>",
+    "Optional Stats NZ Meshblock 2026 WKB Parquet for NZ spatial enrichment (auto-detected at ./data/reference/meshblock-2026.parquet if present)",
+  )
+  .option("--no-meshblock", "Disable automatic Stats NZ Meshblock 2026 spatial enrichment")
   .action(async (opts) => {
     const country = String(opts.country || "nz").toUpperCase();
     if (country !== "NZ" && country !== "AU") {
@@ -23,14 +29,31 @@ program
     const defaultOut = country === "AU" ? "./search_index/au" : "./search_index/nz";
     const inputPath = path.resolve(opts.input || defaultInput);
     const outDir = path.resolve(opts.out || defaultOut);
+
+    let meshblockParquet: string | undefined;
+    if (country === "NZ" && opts.meshblock !== false) {
+      if (opts.meshblockParquet) {
+        meshblockParquet = path.resolve(opts.meshblockParquet);
+      } else {
+        const defaultMb = path.resolve("./data/reference/meshblock-2026.parquet");
+        if (fs.existsSync(defaultMb)) {
+          meshblockParquet = defaultMb;
+        }
+      }
+    }
+
     console.log(`Target country: ${country}`);
     console.log(`Target input: ${inputPath}`);
     console.log(`Target output: ${outDir}`);
+    if (meshblockParquet) {
+      console.log(`Meshblock reference: ${meshblockParquet}`);
+    }
     await packAddresses(inputPath, outDir, {
       country,
       dataVersion: opts.dataVersion,
       artifactPrefix: opts.artifactPrefix,
       parquetOut: opts.parquetOut,
+      meshblockParquet,
     });
   });
 

@@ -5,7 +5,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { DataFrame } from "@cosmkiwi/bun-polars";
+import { DataFrame, LazyFrame } from "@cosmkiwi/bun-polars";
 import {
   NZAddressSearch,
   foldText,
@@ -191,11 +191,38 @@ assert(
 
 console.log("✅ All public landmark, reverse-geocode, macron, alias, and typo checks passed.");
 
-// 6. Parquet DataContract validation (@cosmkiwi/bun-polars v0.2.4)
+// 6. Parquet DataContract validation (@cosmkiwi/bun-polars v0.2.4+)
 const nzParquetPath = path.join(dir, "nz-addresses.parquet");
 if (fs.existsSync(nzParquetPath)) {
+  using pqSchema = LazyFrame.scanParquet(nzParquetPath);
+  const hasMeshblock = pqSchema.columns.includes("mb_2026_code");
+
+  const colsToRead = [
+    "address_id",
+    "road_name",
+    "suburb_locality",
+    "lon",
+    "lat",
+    ...(hasMeshblock
+      ? [
+          "mb_2026_code",
+          "sa1_2026_code",
+          "sa2_2026_code",
+          "sa2_name",
+          "sa3_2026_code",
+          "ta_2026_code",
+          "ta_name",
+          "regc_2025_code",
+          "regc_name",
+          "urban_rural",
+          "urban_rural_indicator",
+          "landwater",
+        ]
+      : []),
+  ];
+
   using df = DataFrame.readParquet(nzParquetPath, {
-    columns: ["address_id", "road_name", "suburb_locality", "lon", "lat"],
+    columns: colsToRead,
   });
   const report = df.validate({
     name: "nz-addresses-parquet",
@@ -207,6 +234,22 @@ if (fs.existsSync(nzParquetPath)) {
       { column: "suburb_locality", dtype: "String", nullable: false },
       { column: "lon", dtype: "Float64", nullable: false, noNaN: true, noInf: true, min: -180, max: 180 },
       { column: "lat", dtype: "Float64", nullable: false, noNaN: true, noInf: true, min: -48, max: -33 },
+      ...(hasMeshblock
+        ? [
+            { column: "mb_2026_code", dtype: "String", maxNullPct: 0.005 },
+            { column: "sa1_2026_code", dtype: "String", maxNullPct: 0.005 },
+            { column: "sa2_2026_code", dtype: "String", maxNullPct: 0.005 },
+            { column: "sa2_name", dtype: "String", maxNullPct: 0.005 },
+            { column: "sa3_2026_code", dtype: "String", maxNullPct: 0.005 },
+            { column: "ta_2026_code", dtype: "String", maxNullPct: 0.005 },
+            { column: "ta_name", dtype: "String", maxNullPct: 0.005 },
+            { column: "regc_2025_code", dtype: "String", maxNullPct: 0.005 },
+            { column: "regc_name", dtype: "String", maxNullPct: 0.005 },
+            { column: "urban_rural", dtype: "String", maxNullPct: 0.005 },
+            { column: "urban_rural_indicator", dtype: "String", maxNullPct: 0.005 },
+            { column: "landwater", dtype: "String", maxNullPct: 0.005 },
+          ]
+        : []),
     ],
   });
   if (!report.valid) {
@@ -217,5 +260,7 @@ if (fs.existsSync(nzParquetPath)) {
     report.rowCount === manifest.addresses_count,
     `Parquet rowCount (${report.rowCount}) != manifest.addresses_count (${manifest.addresses_count})`,
   );
-  console.log(`✅ NZ Parquet DataContract passed (${report.rowCount.toLocaleString()} rows, ${report.checks.length} checks).`);
+  console.log(
+    `✅ NZ Parquet DataContract passed (${report.rowCount.toLocaleString()} rows, ${report.checks.length} checks${hasMeshblock ? ", Stats NZ MB2026 enriched" : ""}).`,
+  );
 }
