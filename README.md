@@ -24,6 +24,33 @@
 - **Atomic Releases:** Binary and Zstd Parquet artifacts are published under immutable versioned prefixes (`max-age=31536000, immutable`) referenced by a short-cached `manifest.json` (`max-age=300`) so clients never mix mismatched indexes and byte offsets.
 - **Coordinate Fidelity:** The `v4.0` binary index reconstructs source coordinates with `~0.40 m` median error (NZ `0.389 m`, AU `0.406 m`). This measures encoding and reconstruction fidelity, not the physical positional accuracy of the upstream LINZ or G-NAF source points. Full unquantized `Float64` coordinates are preserved in `{nz,au}-addresses.parquet`.
 
+```mermaid
+flowchart LR
+  subgraph Storage["Atomic R2 Snapshot (manifest.json + immutable prefix)"]
+    S1["Stage 1 Street Index\n(~2.0 MB NZ / ~11.2 MB AU)"]
+    S2["Stage 2 numbers.bin\n(HTTP 206 Range ~350 B - 2 KB)"]
+    PQ["Open Zstd Parquet\n(NZ ~49 MB / AU ~243 MB)"]
+  end
+
+  subgraph Clients["Layer 1: Local-First Client"]
+    UI["Core / Svelte 5 / Web Components\n(mode=local)"]
+  end
+
+  subgraph Edge["Layer 2: Edge REST & MCP"]
+    W["Cloudflare Worker\n/api/search · /api/reverse · /mcp"]
+  end
+
+  subgraph Analytics["Layer 3: Remote Analytics"]
+    SQL["bun-polars · DuckDB · Python · hyparquet"]
+  end
+
+  UI -->|"1. Lazy load once"| S1
+  UI -->|"2. Range fetch on select"| S2
+  W -->|"Worker RAM + R2 Range"| S1
+  W -->|"R2 Range"| S2
+  SQL -->|"HTTP 206 row-group pruning"| PQ
+```
+
 ---
 
 ## Packages
@@ -158,17 +185,12 @@ using act = au.sql(`SELECT COUNT(*) AS n FROM self WHERE state = 'ACT'`).collect
 
 ---
 
-## Methodology & Binary Format
+## Known Limitations & Specification
 
-Full byte-level specifications for `v3.0`–`v3.2` and `v4.0` live in [ARCHITECTURE.md](./ARCHITECTURE.md).
+See [ARCHITECTURE.md](./ARCHITECTURE.md) for the full `v4.0` binary wire specification, coordinate reconstruction validation (`p50 = 0.389 m` NZ / `0.406 m` AU), and atomic R2 publication protocol.
 
-- **Verified Coordinate Accuracy (`int16` corridor-centroid deltas):**
-  - **New Zealand (2,439,193 LINZ addresses):** `p50 = 0.389 m`, `p99.9 = 0.716 m`, `99.9995% < 1 m`.
-  - **Australia (16,151,688 G-NAF addresses):** `p50 = 0.406 m`, `p99 = 0.713 m`, `99.9895%` un-clamped.
-  - Full IEEE-754 `Float64` coordinates are preserved unmodified in `nz-addresses.parquet` and `au-addresses.parquet`.
-- **Known Limitations:**
-  - **NZ Postcodes & PO Boxes:** LINZ `layer-123113` does not include NZ postcodes or PO Boxes (`postcode` is omitted on NZ addresses).
-  - **AU Mail Sending:** Open G-NAF includes postcodes (`100%` populated) and `GEOCODE_TYPE_CODE`, but is subject to the Open G-NAF EULA mail-sending restriction below.
+- **NZ Postcodes & PO Boxes:** LINZ `layer-123113` does not include NZ postcodes or PO Boxes (`postcode` is omitted on NZ addresses).
+- **AU Mail Sending:** Open G-NAF includes postcodes (`100%` populated) and `GEOCODE_TYPE_CODE`, but is subject to the Open G-NAF EULA mail-sending restriction below.
 
 ---
 
