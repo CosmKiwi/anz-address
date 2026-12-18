@@ -63,15 +63,27 @@ Enrich `nz-addresses.parquet` (and `v4.0` `geocodeMeta`) using pre-staged EPSG:4
 
 ---
 
-## Future (`v0.6.x+`) — Clean-Room NZ Postcode Inference, Benchmarks & Polish
+## Phase 3 (`v0.6.0`) — Clean-Room NZ Postcodes (CC BY 4.0 / CC0, Zero ODbL)
 
-1. **Optional Clean-Room NZ Postcode Inference (Strictly Separated from Base CC BY 4.0 Build):**
-   - Never touch NZ Post's proprietary PNF/PAF datasets.
-   - Explore clean-room inference via CC BY 4.0 NZ government registers (Companies Office, Charities Services, Ministry of Education, Electoral Commission) and/or OpenStreetMap (`addr:postcode`, ODbL) aggregated by Stats NZ Meshblock consensus (`>= 95%` agreement), tagged with explicit `postcode_source` & confidence metadata.
-2. **Live 3-Tier Benchmark Suite:**
+Populate NZ postcodes into both `nz-addresses.parquet` (`postcode`, `postcode_source`) and existing `v4.0` `suburbs.bin` (`u16 primaryPostcode`) / `numbers.bin` (`u16 postcode`) with **0 binary schema change**, **zero ODbL contamination**, and **never touching NZ Post's proprietary PNF/PAF datasets**:
+
+1. **CC BY 4.0 Government Seed Layer:**
+   - Aggregate open CC BY 4.0 NZ government registers (Charities Services, Ministry of Education, Electoral Commission, Companies Office) onto `mb_2026_code` / corridor keys (`>= 95%` consensus) into a clean-room seed Parquet (`postcode_source = "cc-gov-seed"`).
+2. **Zero-PII Crowdsourcing on `cosm.kiwi/nz-address/`:**
+   - Inline postcode submission chip on resolved NZ addresses missing a postcode, with explicit **CC0 1.0** public-domain dedication.
+   - **Stable Keys:** Key submissions by `(mb_2026_code, road_key, suburb_key)` + optional `address_id` (never transient `corridor_id`) so contributions survive weekly LINZ rebuilds.
+   - **Zero-PII Pseudonymous Contributor Identity (Cloudflare Free Tier, batch bad-actor quarantine):** Use WebAuthn Passkeys (`credential_id` + public key, zero PII, zero email-delivery cost) paired with Cloudflare Turnstile + D1 (or immutable per-submission R2 objects), allowing one-command batch quarantine/rollback of any bad `contributor_id` while gating promotions on minimum confirmation count & consensus rating. *(Optional future anti-Sybil upgrade: ephemeral email magic code → salted `HMAC-SHA256(pepper, email)`.)*
+3. **Weekly Consensus Reconciliation (`update-linz-index.yml`):**
+   - Require `>= 2` independent non-quarantined `contributor_id` confirmations (or `1` matching a CC seed) before promoting a postcode (`postcode_source = "crowd-verified"`).
+
+---
+
+## Future (`v0.7.x+`) — Benchmarks, Edge Spatial WASM & Polish
+
+1. **Live 3-Tier Benchmark Suite:**
    - End-to-end HTTPS benchmark comparing Local Client (HTTP 206 Range) vs Cloudflare Edge Worker vs commercial NZ/AU address APIs.
-3. **Optional Edge Spatial WASM:**
+2. **Optional Edge Spatial WASM:**
    - Evaluate `@cosmkiwi/edge-spatial-wasm` in the Worker if polygon/boundary lookup tools are added to the Edge REST API or MCP endpoint.
-4. **Demo UI & Component Polish:**
+3. **Demo UI & Component Polish:**
    - Visual redesign of `https://cosm.kiwi/nz-address/`, `/au-address/`, and `/anz-address/` and switch the Tier 2 card from raw `<input>` to `<anz-address-search mode="edge">` so both tiers showcase the Web Component directly.
    - **Zero-Clamping Corridor Bisection (`0` schema change):** In `write-index.ts`, spatially bisect ultra-long rural/outback corridors (`> 0.60°` span) into sub-corridor entries (`~0.05%` of corridors) and transparently re-combine matching `(roadName, typeId, suburbId)` segments in `core` (`searchRoads` + parallel `loadNumbers`), eliminating all `int16` coordinate clamping while keeping `numbers.bin` at `12 B/record` and improving highway reverse-geocode accuracy.
