@@ -5,7 +5,7 @@
     "": {
       "name": "nz-address-monorepo",
       "devDependencies": {
-        "@cosmkiwi/bun-polars": "^0.2.5",
+        "@cosmkiwi/bun-polars": "^0.2.6",
         "@types/node": "^26.6.11",
         "bun-types": "^1.4.5",
         "typescript": "^7.0.2",
@@ -53,7 +53,7 @@
         "nz-address-pack": "./dist/cli.js",
       },
       "dependencies": {
-        "@cosmkiwi/bun-polars": "^0.2.5",
+        "@cosmkiwi/bun-polars": "^0.2.6",
         "commander": "^12.1.0",
       },
     },
@@ -164,17 +164,17 @@
 
     "@cosmkiwi/au-address-svelte": ["@cosmkiwi/au-address-svelte@workspace:packages/wrappers/au-address-svelte"],
 
-    "@cosmkiwi/bun-polars": ["@cosmkiwi/bun-polars@0.2.5", "", { "optionalDependencies": { "@cosmkiwi/bun-polars-darwin-arm64": "0.2.5", "@cosmkiwi/bun-polars-darwin-x64": "0.2.5", "@cosmkiwi/bun-polars-linux-arm64": "0.2.5", "@cosmkiwi/bun-polars-linux-x64": "0.2.5", "@cosmkiwi/bun-polars-win32-x64": "0.2.5" } }, "sha512-MRogtm1QWq49B/lygwVBg9mENjdvYjutNh45qzAe5HMxImgE7djNNWLiWpJI9P9d8+cY/PslKTODfS2NZJmuEQ=="],
+    "@cosmkiwi/bun-polars": ["@cosmkiwi/bun-polars@0.2.6", "", { "optionalDependencies": { "@cosmkiwi/bun-polars-darwin-arm64": "0.2.6", "@cosmkiwi/bun-polars-darwin-x64": "0.2.6", "@cosmkiwi/bun-polars-linux-arm64": "0.2.6", "@cosmkiwi/bun-polars-linux-x64": "0.2.6", "@cosmkiwi/bun-polars-win32-x64": "0.2.6" } }, "sha512-Lt3yMMVtWWVJPs68xmywi761JLZAf7c5X/QZni+di9hFqWSgiz/aTFUcQ0pm45I3dc/gpaPPwaDIHP0Wycp0ZA=="],
 
-    "@cosmkiwi/bun-polars-darwin-arm64": ["@cosmkiwi/bun-polars-darwin-arm64@0.2.5", "", { "os": "darwin", "cpu": "arm64" }, "sha512-Da8SELBG0EXhkVnf7m9RGuk2/7Q6gcyaQjY2yiP5lAAKjGJ5bw0muIBiHwr11z08xXSQZI4U6oC3vuwQ6BxM3Q=="],
+    "@cosmkiwi/bun-polars-darwin-arm64": ["@cosmkiwi/bun-polars-darwin-arm64@0.2.6", "", { "os": "darwin", "cpu": "arm64" }, "sha512-qOFljs/5c6CwXEfp6SJOfWcYLE6+vjrixfqDliIhSwPu0BmSm3BPXCc1xO8shBUxAkUbFdj2oDWkNW3qvFTscg=="],
 
-    "@cosmkiwi/bun-polars-darwin-x64": ["@cosmkiwi/bun-polars-darwin-x64@0.2.5", "", { "os": "darwin", "cpu": "x64" }, "sha512-nqE+zdfAZbmbY4JDnza7Xs7Nza6CMhGO/4i0xU5ZB3lKOCRqZ1SH6ApAP+kbeugV4FgdrAYu06h3w4cVgQDK0w=="],
+    "@cosmkiwi/bun-polars-darwin-x64": ["@cosmkiwi/bun-polars-darwin-x64@0.2.6", "", { "os": "darwin", "cpu": "x64" }, "sha512-RLpWm2X/dwE8hYvEDggX15jQLYh0GRWBbqLkbW+WCWg8ZMsjpPnw8Wd+1nVHKUrishK0uL8LwQj5ukwBown1Ag=="],
 
-    "@cosmkiwi/bun-polars-linux-arm64": ["@cosmkiwi/bun-polars-linux-arm64@0.2.5", "", { "os": "linux", "cpu": "arm64" }, "sha512-dKH1l4pOWZbG4dU42R7GeSZ5TG2OwMJcyOuwGz71bl4MH4+NlJlazVcq+qliEK0rVkjNEjZSxEJgzZSMSa4ckg=="],
+    "@cosmkiwi/bun-polars-linux-arm64": ["@cosmkiwi/bun-polars-linux-arm64@0.2.6", "", { "os": "linux", "cpu": "arm64" }, "sha512-LQo4IvUvY31vizDu5KQfpVZQZHkrDUw8i6RvpLuTQjGOY8Mxq9St9T60BYXdHi3fB/VJTkN71Z+WXU+v5rF2Nw=="],
 
-    "@cosmkiwi/bun-polars-linux-x64": ["@cosmkiwi/bun-polars-linux-x64@0.2.5", "", { "os": "linux", "cpu": "x64" }, "sha512-BxWJZIUCpq+zEXNss2+wSb0jls1cgBVu3IYHFf1lRhQqpTV1Ax3W279dEL34e/Q4o7XOPY37nDkLjk4HQzPHfQ=="],
+    "@cosmkiwi/bun-polars-linux-x64": ["@cosmkiwi/bun-polars-linux-x64@0.2.6", "", { "os": "linux", "cpu": "x64" }, "sha512-BFc8l0dDieqcxPyEzF/5qsuPoAb2qXC3YBt9+LAHC20FS2CZl1HC/RpnLZd2i9GOJmdOfX95WsVMl4Ux5U3C5A=="],
 
-    "@cosmkiwi/bun-polars-win32-x64": ["@cosmkiwi/bun-polars-win32-x64@0.2.5", "", { "os": "win32", "cpu": "x64" }, "sha512-9AWc0DhyiQHGJS4TW9C57A8sz9/GkC9hjFJRvhxHpZQLD7leSm1b4Y4OnQtEqWx73xzXTLeViiWeq2N75JBp4Q=="],
+    "@cosmkiwi/bun-polars-win32-x64": ["@cosmkiwi/bun-polars-win32-x64@0.2.6", "", { "os": "win32", "cpu": "x64" }, "sha512-xI0GnDIbf2IiIsZLRoMSiy25PGoC8GafNBupzdhI4GUL2H0lc2nK9pFlTAdVG7rxUCPoL/NbdPcCyVwFN/yyLA=="],
 
     "@cosmkiwi/nz-address": ["@cosmkiwi/nz-address@workspace:packages/wrappers/nz-address"],
 
