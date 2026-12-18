@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./assets/anz-address-hero.png" alt="@cosmkiwi/anz-address — Zero-API-key Australia &amp; New Zealand Address Infrastructure" width="100%" />
+  <img src="./assets/anz-address-hero.png" alt="@cosmkiwi/anz-address — Open, Serverless Australia &amp; New Zealand Address and Geospatial Infrastructure" width="100%" />
 </p>
 
 # `@cosmkiwi/anz-address`
@@ -8,13 +8,13 @@
 [![LINZ Weekly Sync](https://github.com/CosmKiwi/anz-address/actions/workflows/update-linz-index.yml/badge.svg)](https://github.com/CosmKiwi/anz-address/actions/workflows/update-linz-index.yml)
 [![NZ Dataset](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fcosm.kiwi%2Fnz-address%2Fdata%2Fmanifest.json&query=%24.data_version&label=NZ%20LINZ&color=2563eb)](https://cosm.kiwi/nz-address/data/manifest.json)
 [![AU Dataset](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fcosm.kiwi%2Fau-address%2Fdata%2Fmanifest.json&query=%24.data_version&label=AU%20G-NAF&color=0f766e)](https://cosm.kiwi/au-address/data/manifest.json)
-[![Reconstruction Accuracy](https://img.shields.io/badge/reconstruction-0.40m%20median-16a34a)](./ARCHITECTURE.md#23-coordinate-reconstruction-antimeridian-wrapping--accuracy)
+[![Coordinate Reconstruction](https://img.shields.io/badge/coordinate%20reconstruction-0.40m%20median-16a34a)](./ARCHITECTURE.md#23-coordinate-reconstruction-antimeridian-wrapping--accuracy)
 [![License: MIT](https://img.shields.io/badge/license-MIT%20%2F%20CC%20BY%204.0-64748b)](./LICENSE)
 
 > [!WARNING]
 > **Experimental / Early Preview (`0.x`):** APIs and binary index formats may evolve before `1.0`. This is an independent community project and is not affiliated with or endorsed by any government agency or data provider.
 
-**Open, serverless address and geospatial infrastructure for Australia and New Zealand** — low-latency street search, geocoding, reverse geocoding, MCP spatial lookup, and open Zstd Parquet exports backed by **18.59M+ authoritative addresses** (**2.43M+ NZ LINZ + Stats NZ MB2026** and **16.15M+ AU G-NAF + ABS MB2026**), static `v4.0` binary indexes, and HTTP `206 Partial Content` byte-range requests (zero API keys).
+**Open, serverless address and geospatial infrastructure for Australia and New Zealand** — low-latency street search, geocoding, reverse geocoding, MCP spatial lookup, and open Zstd Parquet exports backed by **18.59M+ authoritative addresses** (**2.43M+ NZ LINZ + Stats NZ MB2026** and **16.15M+ AU G-NAF + ABS MB2026**), static `v4.0` binary indexes, and HTTP `206 Partial Content` byte-range requests.
 
 - **Live Demos & Endpoints:** [ANZ Combined (`cosm.kiwi/anz-address/`)](https://cosm.kiwi/anz-address/) · [New Zealand (`cosm.kiwi/nz-address/`)](https://cosm.kiwi/nz-address/) · [Australia (`cosm.kiwi/au-address/`)](https://cosm.kiwi/au-address/)
 - **Architecture & Docs:** [ARCHITECTURE.md](./ARCHITECTURE.md) · [ROADMAP.md](./ROADMAP.md) · [ANZ Package Design](./docs/anz-package-design.md)
@@ -22,6 +22,7 @@
 - **Stage 1 (Corridor Search):** `< 0.5 ms` in-memory `O(log N)` binary search (`~2.0 MB` NZ / `~11.2 MB` AU street index, lazy-loaded on focus in local mode or `0 KB` in edge mode).
 - **Stage 2 (Address & Coordinate Resolution):** Single HTTP `206` Range request (`~350 B – 2 KB`) for exact street/unit numbers, postcodes, geocode placement types, and WGS84 coordinates.
 - **Atomic Releases:** Binary and Zstd Parquet artifacts are published under immutable versioned prefixes (`max-age=31536000, immutable`) referenced by a short-cached `manifest.json` (`max-age=300`) so clients never mix mismatched indexes and byte offsets.
+- **Coordinate Fidelity:** The `v4.0` binary index reconstructs source coordinates with `~0.40 m` median error (NZ `0.389 m`, AU `0.406 m`). This measures encoding and reconstruction fidelity, not the physical positional accuracy of the upstream LINZ or G-NAF source points. Full unquantized `Float64` coordinates are preserved in `{nz,au}-addresses.parquet`.
 
 ---
 
@@ -135,7 +136,7 @@ Every forward search / geocode response returns explicit `exactMatch`, `roadMatc
 
 ## Open Zstd Parquet Datasets (3-URL Public Contract)
 
-Both **NZ LINZ (`~48.8 MB` Zstd, 100% Stats NZ Meshblock Higher Geographies 2026)** and **AU G-NAF (`~243 MB` Zstd, 100% ABS Mesh Block 2026)** are published as analytics-ready Zstd Parquet files (`100,000`-row groups, pre-sorted for row-group pruning) with CORS and `Accept-Ranges: bytes` for direct remote HTTP `206` Range queries (no API keys required):
+Both **NZ LINZ (`~48.8 MB` Zstd, 100% Stats NZ Meshblock Higher Geographies 2026)** and **AU G-NAF (`~243 MB` Zstd, 100% ABS Mesh Block 2026)** are published as analytics-ready Zstd Parquet files (`100,000`-row groups, pre-sorted for row-group pruning) with CORS and `Accept-Ranges: bytes` for direct remote HTTP `206` Range queries over HTTPS:
 
 | Purpose | URL Pattern | Cache Policy |
 | --- | --- | --- |
