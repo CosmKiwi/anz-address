@@ -3,6 +3,7 @@ import { buildDatasetConfigs, resolveDatasetForPath } from "./datasets.js";
 import { renderDemoHtml } from "./demo-html.js";
 import type { Env } from "./env.js";
 import { decodeIconPng } from "./icons.js";
+import { LLMS_TXT } from "./llms-text.js";
 import { handleMcpRequest } from "./mcp.js";
 import {
   edgeReverseGeocode,
@@ -170,6 +171,28 @@ export default {
           headers: {
             "Content-Type": "image/png",
             "Cache-Control": "public, max-age=86400",
+          },
+        }),
+      );
+    }
+
+    // 1c. Machine-readable LLM docs (/llms.txt & /llms-full.txt)
+    if (subPath === "/llms.txt") {
+      return withCors(
+        new Response(LLMS_TXT, {
+          headers: {
+            "Content-Type": "text/markdown; charset=utf-8",
+            "Cache-Control": "public, max-age=3600",
+          },
+        }),
+      );
+    }
+    if (subPath === "/llms-full.txt") {
+      return withCors(
+        new Response(null, {
+          status: 302,
+          headers: {
+            Location: "https://cosmkiwi.github.io/anz-address/llms-full.txt",
           },
         }),
       );

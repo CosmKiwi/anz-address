@@ -1,0 +1,39 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "entryPointStrategy": "resolve",
+  "entryPoints": [
+    "packages/core/src/index.ts",
+    "packages/packer/src/pack.ts"
+  ],
+  "tsconfig": "tsconfig.json",
+  "out": "docs-site",
+  "name": "@cosmkiwi/anz-address",
+  "readme": "README.md",
+  "projectDocuments": [
+    "docs/client-and-components.md",
+    "docs/edge-api-and-mcp.md",
+    "docs/parquet-datasets.md",
+    "docs/packing-and-self-hosting.md"
+  ],
+  "navigationLinks": {
+    "llms.txt": "https://cosmkiwi.github.io/anz-address/llms.txt",
+    "Live Demo": "https://cosm.kiwi/anz-address/",
+    "GitHub": "https://github.com/CosmKiwi/anz-address"
+  },
+  "excludePrivate": true,
+  "excludeProtected": false,
+  "excludeInternal": true,
+  "highlightLanguages": [
+    "typescript",
+    "javascript",
+    "bash",
+    "json",
+    "html",
+    "svelte",
+    "sql",
+    "python",
+    "mermaid"
+  ],
+  "skipErrorChecking": true,
+  "cleanOutputDir": true
+}

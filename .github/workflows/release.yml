@@ -131,6 +131,9 @@ jobs:
             }
           '
 
+          # Regenerate llms.txt & Worker llms-text.ts stamped with the exact release version
+          RELEASE_VERSION="${VER}" bun run docs:llms
+
           PACK_DIR="$(mktemp -d)"
           trap 'rm -rf "$PACK_DIR"' EXIT
 

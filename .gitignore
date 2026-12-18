@@ -1,5 +1,6 @@
 node_modules/
 dist/
+docs-site/
 data/
 assets/*-master.png
 search_index/
