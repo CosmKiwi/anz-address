@@ -50,40 +50,46 @@ See [docs/anz-package-design.md](./docs/anz-package-design.md) for the full comp
 
 ---
 
-## Phase 2 (`v0.5.0`) — NZ Spatial Enrichment (`@cosmkiwi/bun-polars` `SpatialIndex`)
+## `v0.5.0` — Coordinate Correctness & NZ Spatial Completeness *(In Progress)*
 
-Enrich `nz-addresses.parquet` (and `v4.0` `geocodeMeta`) using pre-staged EPSG:4326 WKB GeoParquet reference layers while keeping the base dataset 100% **CC BY 4.0** (LINZ + Stats NZ) and adding **0 bytes** to the autocomplete street index:
+Focus on foundational coordinate guarantees and NZ/AU geocode provenance parity while keeping the base dataset 100% **CC BY 4.0** (LINZ + Stats NZ) and adding **0 bytes** to the autocomplete street index:
 
-1. **Stats NZ Meshblock Higher Geographies 2026 *(Implemented)*:**
-   - Pure-Bun WFS fetcher + ISO WKB encoder (`fetch-meshblock-nz.ts`, `layer-123519`, 57,559 polygons) + single-pass `@cosmkiwi/bun-polars` `SpatialIndex` point-in-polygon join (`2,430,755 / 2,430,755` = **100.000% match rate in `3.11s`**; `5.44s` total end-to-end build; `48.79 MB` Zstd Parquet).
+1. **Stats NZ Meshblock Higher Geographies 2026 *(Shipped in `v0.4.3`)*:**
+   - Pure-Bun WFS fetcher + ISO WKB encoder (`fetch-meshblock-nz.ts`, `layer-123519`, 57,559 polygons) + single-pass `@cosmkiwi/bun-polars` `SpatialIndex` point-in-polygon join (**100.000% match rate** across all 2.43M+ NZ addresses in `3.11s` local / `11.98s` CI; `~49 MB` Zstd Parquet).
    - Attaches `mb_2026_code` (exact parity with AU G-NAF's `mb_2026_code`), `sa1_2026_code`, `sa2_2026_code`, `sa2_name`, `sa3_2026_code`, `ta_2026_code`, `ta_name`, `regc_2025_code`, `regc_name`, `urban_rural`, `urban_rural_indicator`, and `landwater` — verified by 46 `DataContract` checks in `validate_nz_index.ts` and credited to Stats NZ Geographic Data Service (CC BY 4.0).
-2. **LINZ Geocode Placement Inference (`geocode_type`, `reliability`) *(Planned)*:**
-   - Fast boolean containment checks via `SpatialIndex` against **LINZ Building Outlines (`layer-101290`)** → `BC` (Building Centroid) and **LINZ Primary Parcels (`layer-50772`)** → `PC` (Property Centroid), falling back to `UNK`.
-   - Written to both `nz-addresses.parquet` and `numbers.bin` `geocodeMeta` using the exact same G-NAF `GEOCODE_TYPE_AUT` codes.
+2. **Zero-Clamping Corridor Bisection (`0` binary schema change):**
+   - Spatially bisect ultra-long rural/outback corridors (`> 0.60°` span, `~0.05%` of corridors) into deterministic sub-corridor entries in `write-index.ts` and transparently re-combine matching `(roadName, typeId, suburbId)` segments in `core` (`searchRoads` + parallel `loadNumbers`).
+   - Enforce a hard CI build invariant: **every source coordinate must survive packing and decoding within `≤ 2 m`**, eliminating all `int16` clamping outliers while keeping `numbers.bin` at `12 B/record`.
+3. **LINZ Geocode Placement Inference (`geocode_type`, `reliability`):**
+   - Fast containment checks via `@cosmkiwi/bun-polars` `SpatialIndex` against **LINZ Building Outlines (`layer-101290`)** → `BC` and **LINZ Primary Parcels (`layer-50772`)** → `PC`, falling back to `UNK` (explicitly tagged `geocode_source: "inferred"` vs AU G-NAF `"authoritative"`).
 
 ---
 
-## Phase 3 (`v0.6.0`) — Clean-Room NZ Postcodes (CC BY 4.0 / CC0, Zero ODbL)
+## `v0.6.0` — Formal Dataset Infrastructure, Provenance & Change Detection
 
-Populate NZ postcodes into both `nz-addresses.parquet` (`postcode`, `postcode_source`) and existing `v4.0` `suburbs.bin` (`u16 primaryPostcode`) / `numbers.bin` (`u16 postcode`) with **0 binary schema change**, **zero ODbL contamination**, and **never touching NZ Post's proprietary PNF/PAF datasets**:
+Make `{nz,au}-addresses.parquet` and `manifest.json` a formal, machine-verifiable public data contract:
 
-1. **CC BY 4.0 Government Seed Layer:**
-   - Aggregate open CC BY 4.0 NZ government registers (Charities Services, Ministry of Education, Electoral Commission, Companies Office) onto `mb_2026_code` / corridor keys (`>= 95%` consensus) into a clean-room seed Parquet (`postcode_source = "cc-gov-seed"`).
-2. **Zero-PII Crowdsourcing on `cosm.kiwi/nz-address/`:**
-   - Inline postcode submission chip on resolved NZ addresses missing a postcode, with explicit **CC0 1.0** public-domain dedication.
-   - **Stable Keys:** Key submissions by `(mb_2026_code, road_key, suburb_key)` + optional `address_id` (never transient `corridor_id`) so contributions survive weekly LINZ rebuilds.
-   - **Zero-PII Pseudonymous Contributor Identity (Cloudflare Free Tier, batch bad-actor quarantine):** Use WebAuthn Passkeys (`credential_id` + public key, zero PII, zero email-delivery cost — triggered inline at the final *"Confirm & dedicate (CC0)"* click to minimize drop-off) paired with Cloudflare Turnstile + D1 (or immutable per-submission R2 objects), allowing one-command batch quarantine/rollback of any bad `contributor_id` while gating promotions on minimum confirmation count & consensus rating. *(Optional future anti-Sybil upgrade: ephemeral email magic code → salted `HMAC-SHA256(pepper, email)`.)*
-3. **Weekly Consensus Reconciliation (`update-linz-index.yml`):**
-   - Require `>= 2` independent non-quarantined `contributor_id` confirmations (or `1` matching a CC seed) before promoting a postcode (`postcode_source = "crowd-verified"`).
+1. **Formal Parquet Schema Specification (`PARQUET_SCHEMA.md`):**
+   - Document column names, types, nullability, CRS (`EPSG:4326`), stable identifier semantics (`address_id` / `gnaf_pid`), sort guarantees, `rowGroupSize: 100_000`, and an independent `parquet_schema_version` (`1.0.0`) in `manifest.json`.
+2. **Machine-Readable Licensing & Companion Quality Artifacts:**
+   - Add structured `licence` and `restrictions` (e.g., AU G-NAF `mail_sending.requires_secondary_verification: true`) to `manifest.json` for AI agents and automated pipelines.
+   - Publish companion `validation.json` (`df.validate()`) and weekly `drift.json` (`diffProfile()` against the previous snapshot) alongside each immutable release.
+3. **Snapshot Change Detection:**
+   - Diff consecutive immutable weekly/quarterly Parquet snapshots via `@cosmkiwi/bun-polars` keyed by stable `address_id` / `gnaf_pid` to emit structured **new / retired / moved / relabeled** address changelogs.
 
 ---
 
-## Future (`v0.7.x+`) — Benchmarks, Edge Spatial WASM & Polish
+## `v0.7.0` — Ecosystem, Reproducible Benchmarks, Demo Polish & Clean-Room NZ Postcodes
 
-1. **Live 3-Tier Benchmark Suite:**
-   - End-to-end HTTPS benchmark comparing Local Client (HTTP 206 Range) vs Cloudflare Edge Worker vs commercial NZ/AU address APIs.
-2. **Optional Edge Spatial WASM:**
-   - Evaluate `@cosmkiwi/edge-spatial-wasm` in the Worker if polygon/boundary lookup tools are added to the Edge REST API or MCP endpoint.
-3. **Demo UI & Component Polish:**
-   - Visual redesign of `https://cosm.kiwi/nz-address/`, `/au-address/`, and `/anz-address/` and switch the Tier 2 card from raw `<input>` to `<anz-address-search mode="edge">` so both tiers showcase the Web Component directly.
-   - **Zero-Clamping Corridor Bisection (`0` schema change):** In `write-index.ts`, spatially bisect ultra-long rural/outback corridors (`> 0.60°` span) into sub-corridor entries (`~0.05%` of corridors) and transparently re-combine matching `(roadName, typeId, suburbId)` segments in `core` (`searchRoads` + parallel `loadNumbers`), eliminating all `int16` coordinate clamping while keeping `numbers.bin` at `12 B/record` and improving highway reverse-geocode accuracy.
+1. **Demo UI Polish & Reproducible 3-Tier Benchmark Suite:**
+   - Visual redesign of `cosm.kiwi/{nz,au,anz}-address/`, switching Tier 2 to `<anz-address-search mode="edge">`, plus copy-ready DuckDB, Python Polars, PyArrow, and QGIS remote-Parquet recipes.
+   - Reproducible HTTPS benchmark comparing Local Mode (HTTP 206 Range), Edge Mode, and commercial APIs (cold/warm latency, bytes, p50/p95/p99).
+2. **Clean-Room NZ Postcodes (CC BY 4.0 / CC0, Zero ODbL, Zero NZ Post PNF/PAF):**
+   - **CC BY 4.0 Government Seed Layer:** Aggregate open CC BY 4.0 NZ government registers onto `mb_2026_code` / corridor keys (`>= 95%` consensus) tagged with `postcode_source` & `postcode_confidence` (clearly marked as inference, never mail-deliverability truth).
+   - **Zero-PII Crowdsourcing (Cloudflare Free Tier):** Inline postcode chip on `cosm.kiwi/nz-address/` with **CC0 1.0** dedication, keyed by stable `(mb_2026_code, road_key, suburb_key)` + optional `address_id`, using WebAuthn Passkeys (triggered inline at *"Confirm & dedicate (CC0)"*, zero PII, batch bad-actor quarantine per `contributor_id`) + Cloudflare Turnstile + D1, reconciled weekly into `nz-addresses.parquet` and existing `v4.0` `u16 postcode` slots (`0` schema change).
+
+---
+
+## `v1.0.0` — Stable Public Infrastructure
+
+- Frozen `v4.0` binary format & `PARQUET_SCHEMA` `1.0.0` compatibility contracts, explicit support/migration policy, structured MCP `address_validate` / geography lookup responses, and optional `@cosmkiwi/edge-spatial-wasm` boundary endpoints if warranted by demand.

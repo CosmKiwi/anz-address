@@ -8,13 +8,13 @@
 [![LINZ Weekly Sync](https://github.com/CosmKiwi/anz-address/actions/workflows/update-linz-index.yml/badge.svg)](https://github.com/CosmKiwi/anz-address/actions/workflows/update-linz-index.yml)
 [![NZ Dataset](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fcosm.kiwi%2Fnz-address%2Fdata%2Fmanifest.json&query=%24.data_version&label=NZ%20LINZ&color=2563eb)](https://cosm.kiwi/nz-address/data/manifest.json)
 [![AU Dataset](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fcosm.kiwi%2Fau-address%2Fdata%2Fmanifest.json&query=%24.data_version&label=AU%20G-NAF&color=0f766e)](https://cosm.kiwi/au-address/data/manifest.json)
-[![Accuracy](https://img.shields.io/badge/accuracy-0.40m%20median-16a34a)](#methodology--binary-format)
+[![Reconstruction Accuracy](https://img.shields.io/badge/reconstruction-0.40m%20median-16a34a)](./ARCHITECTURE.md#23-coordinate-reconstruction-antimeridian-wrapping--accuracy)
 [![License: MIT](https://img.shields.io/badge/license-MIT%20%2F%20CC%20BY%204.0-64748b)](./LICENSE)
 
 > [!WARNING]
 > **Experimental / Early Preview (`0.x`):** APIs and binary index formats may evolve before `1.0`. This is an independent community project and is not affiliated with or endorsed by any government agency or data provider.
 
-**Zero-API-key Australia & New Zealand address infrastructure** — low-latency street search, geocoding, reverse geocoding, MCP spatial lookup, and open Zstd Parquet exports backed by **18.59M+ authoritative addresses** (**2.43M+ NZ LINZ** + **16.15M+ AU G-NAF**), static `v4.0` binary indexes, and HTTP `206 Partial Content` byte-range requests.
+**Open, serverless address and geospatial infrastructure for Australia and New Zealand** — low-latency street search, geocoding, reverse geocoding, MCP spatial lookup, and open Zstd Parquet exports backed by **18.59M+ authoritative addresses** (**2.43M+ NZ LINZ + Stats NZ MB2026** and **16.15M+ AU G-NAF + ABS MB2026**), static `v4.0` binary indexes, and HTTP `206 Partial Content` byte-range requests (zero API keys).
 
 - **Live Demos & Endpoints:** [ANZ Combined (`cosm.kiwi/anz-address/`)](https://cosm.kiwi/anz-address/) · [New Zealand (`cosm.kiwi/nz-address/`)](https://cosm.kiwi/nz-address/) · [Australia (`cosm.kiwi/au-address/`)](https://cosm.kiwi/au-address/)
 - **Architecture & Docs:** [ARCHITECTURE.md](./ARCHITECTURE.md) · [ROADMAP.md](./ROADMAP.md) · [ANZ Package Design](./docs/anz-package-design.md)
@@ -187,6 +187,13 @@ bun run test:hardening
 bun run packages/packer/src/cli.ts --country nz --input ./data/linz/nz-addresses.csv --out ./search_index/nz --parquet-out ./search_index/nz/nz-addresses.parquet
 bun run packages/packer/src/cli.ts --country au --input ./data/gnaf --out ./search_index/au --parquet-out ./search_index/au/au-addresses.parquet
 ```
+
+---
+
+## Fair Use, Availability & Privacy
+
+- **Public Endpoints (`cosm.kiwi/{anz,nz,au}-address/`):** Provided free on a **best-effort, fair-use basis** for evaluation, demos, open-source tooling, and light workloads — with **no commercial SLA** or uptime guarantee. For production or high-volume workloads, self-host the static binary/Parquet artifacts on your own R2/S3 bucket and deploy `packages/worker` directly.
+- **Privacy & Logging:** The public Cloudflare Worker does not require accounts, cookies, or API keys and does not maintain a user or query history database. Standard Cloudflare Workers invocation logs are enabled for short-term operational debugging/abuse mitigation; because address searches and reverse-geocoding coordinates can contain personal or residential location data, avoid sending sensitive user queries to the public demo endpoint and use **Local Mode** (`mode="local"`) or a self-hosted Worker for privacy-sensitive production apps.
 
 ---
 
