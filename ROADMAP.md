@@ -58,8 +58,9 @@ Focus on foundational coordinate guarantees and NZ/AU geocode provenance parity 
 1. **Zero-Clamping Corridor Bisection (`0` binary schema change):**
    - Spatially bisect ultra-long rural/outback corridors (`> 0.60°` span, `~0.05%` of corridors) into deterministic sub-corridor entries in `write-index.ts` and transparently re-combine matching `(roadName, typeId, suburbId)` segments in `core` (`searchRoads` + parallel `loadNumbers`).
    - Enforce a hard CI build invariant: **every source coordinate must survive packing and decoding within `≤ 2 m`**, eliminating all `int16` clamping outliers while keeping `numbers.bin` at `12 B/record`.
-2. **LINZ Geocode Placement Inference (`geocode_type`, `reliability`):**
+2. **LINZ Geocode Placement Inference & Cadastral Parcel Linkage (`geocode_type`, `reliability`, `linz_parcel_id`):**
    - Fast containment checks via `@cosmkiwi/bun-polars` `SpatialIndex` against **LINZ Building Outlines (`layer-101290`)** → `BC` and **LINZ Primary Parcels (`layer-50772`)** → `PC`, falling back to `UNK` (explicitly tagged `geocode_source: "inferred"` vs AU G-NAF `"authoritative"`).
+   - Capture the matched LINZ Primary Parcel identifier (`linz_parcel_id`) with explicit provenance & match status (`matched` | `ambiguous` | `unmatched`) in `nz-addresses.parquet` only (0 bytes added to the autocomplete binary index), enabling relational joins between NZ addresses, Stats NZ meshblocks, and LINZ cadastral parcels.
 
 ---
 
