@@ -12,6 +12,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { DataFrame } from "@cosmkiwi/bun-polars";
 import {
   BinaryIndexReader,
   NZAddressSearch,
@@ -219,6 +220,42 @@ try {
     assert(offshore.telemetry.rangeBytes === 0, "Expected 0 Range reads for offshore coordinate");
 
     console.log("✅ All public AU landmark, postcode, geocodeType, reverse-geocode, and offshore checks passed.");
+
+    // 6. Parquet DataContract validation (@cosmkiwi/bun-polars v0.2.4)
+    const auParquetPath = path.join(indexDir, "au-addresses.parquet");
+    if (fs.existsSync(auParquetPath)) {
+      using df = DataFrame.readParquet(auParquetPath, {
+        columns: ["gnaf_pid", "street_name", "locality", "state", "lon", "lat", "mb_2026_code"],
+      });
+      const report = df.validate({
+        name: "au-addresses-parquet",
+        minRows: 14_000_000,
+        maxRows: 25_000_000,
+        columns: [
+          { column: "gnaf_pid", dtype: "String", nullable: false, unique: true, noEmptyStrings: true },
+          { column: "street_name", dtype: "String", nullable: false, noEmptyStrings: true },
+          { column: "locality", dtype: "String", nullable: false, noEmptyStrings: true },
+          {
+            column: "state",
+            dtype: "String",
+            nullable: false,
+            allowedValues: ["ACT", "NSW", "NT", "OT", "QLD", "SA", "TAS", "VIC", "WA"],
+          },
+          { column: "lon", dtype: "Float64", nullable: false, noNaN: true, noInf: true, min: 96, max: 169 },
+          { column: "lat", dtype: "Float64", nullable: false, noNaN: true, noInf: true, min: -45, max: -8 },
+          { column: "mb_2026_code", dtype: "String", maxNullPct: 0.01 },
+        ],
+      });
+      if (!report.valid) {
+        const failed = report.checks.filter((c) => !c.passed);
+        assert(false, `Parquet DataContract failed: ${JSON.stringify(failed, null, 2)}`);
+      }
+      assert(
+        report.rowCount === manifest.addresses_count,
+        `Parquet rowCount (${report.rowCount}) != manifest.addresses_count (${manifest.addresses_count})`,
+      );
+      console.log(`✅ AU Parquet DataContract passed (${report.rowCount.toLocaleString()} rows, ${report.checks.length} checks).`);
+    }
   } finally {
     globalThis.fetch = origFetch;
   }

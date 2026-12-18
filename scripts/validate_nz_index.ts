@@ -5,6 +5,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { DataFrame } from "@cosmkiwi/bun-polars";
 import {
   NZAddressSearch,
   foldText,
@@ -189,3 +190,32 @@ assert(
 );
 
 console.log("✅ All public landmark, reverse-geocode, macron, alias, and typo checks passed.");
+
+// 6. Parquet DataContract validation (@cosmkiwi/bun-polars v0.2.4)
+const nzParquetPath = path.join(dir, "nz-addresses.parquet");
+if (fs.existsSync(nzParquetPath)) {
+  using df = DataFrame.readParquet(nzParquetPath, {
+    columns: ["address_id", "road_name", "suburb_locality", "lon", "lat"],
+  });
+  const report = df.validate({
+    name: "nz-addresses-parquet",
+    minRows: 2_000_000,
+    maxRows: 4_000_000,
+    columns: [
+      { column: "address_id", dtype: "Int64", nullable: false, unique: true },
+      { column: "road_name", dtype: "String", nullable: false, noEmptyStrings: true },
+      { column: "suburb_locality", dtype: "String", nullable: false },
+      { column: "lon", dtype: "Float64", nullable: false, noNaN: true, noInf: true, min: -180, max: 180 },
+      { column: "lat", dtype: "Float64", nullable: false, noNaN: true, noInf: true, min: -48, max: -33 },
+    ],
+  });
+  if (!report.valid) {
+    const failed = report.checks.filter((c) => !c.passed);
+    assert(false, `Parquet DataContract failed: ${JSON.stringify(failed, null, 2)}`);
+  }
+  assert(
+    report.rowCount === manifest.addresses_count,
+    `Parquet rowCount (${report.rowCount}) != manifest.addresses_count (${manifest.addresses_count})`,
+  );
+  console.log(`✅ NZ Parquet DataContract passed (${report.rowCount.toLocaleString()} rows, ${report.checks.length} checks).`);
+}
