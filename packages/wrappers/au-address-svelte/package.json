@@ -1,6 +1,6 @@
 {
   "name": "@cosmkiwi/au-address-svelte",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Svelte 5 Australian G-NAF address autocomplete component (thin AU wrapper around @cosmkiwi/anz-address-svelte)",
   "type": "module",
   "svelte": "./src/index.js",

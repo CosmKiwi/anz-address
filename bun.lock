@@ -43,11 +43,11 @@
     },
     "packages/core": {
       "name": "@cosmkiwi/anz-address",
-      "version": "0.4.1",
+      "version": "0.4.2",
     },
     "packages/packer": {
       "name": "@cosmkiwi/anz-address-pack",
-      "version": "0.4.1",
+      "version": "0.4.2",
       "bin": {
         "anz-address-pack": "./dist/cli.js",
         "nz-address-pack": "./dist/cli.js",
@@ -59,7 +59,7 @@
     },
     "packages/svelte": {
       "name": "@cosmkiwi/anz-address-svelte",
-      "version": "0.4.1",
+      "version": "0.4.2",
       "dependencies": {
         "@cosmkiwi/anz-address": "workspace:^",
       },
@@ -74,7 +74,7 @@
     },
     "packages/web-component": {
       "name": "@cosmkiwi/anz-address-elements",
-      "version": "0.4.1",
+      "version": "0.4.2",
       "dependencies": {
         "@cosmkiwi/anz-address": "workspace:^",
       },
@@ -88,21 +88,21 @@
     },
     "packages/wrappers/au-address": {
       "name": "@cosmkiwi/au-address",
-      "version": "0.4.1",
+      "version": "0.4.2",
       "dependencies": {
         "@cosmkiwi/anz-address": "workspace:^",
       },
     },
     "packages/wrappers/au-address-elements": {
       "name": "@cosmkiwi/au-address-elements",
-      "version": "0.4.1",
+      "version": "0.4.2",
       "dependencies": {
         "@cosmkiwi/anz-address-elements": "workspace:^",
       },
     },
     "packages/wrappers/au-address-svelte": {
       "name": "@cosmkiwi/au-address-svelte",
-      "version": "0.4.1",
+      "version": "0.4.2",
       "dependencies": {
         "@cosmkiwi/anz-address-svelte": "workspace:^",
       },
@@ -112,21 +112,21 @@
     },
     "packages/wrappers/nz-address": {
       "name": "@cosmkiwi/nz-address",
-      "version": "0.4.1",
+      "version": "0.4.2",
       "dependencies": {
         "@cosmkiwi/anz-address": "workspace:^",
       },
     },
     "packages/wrappers/nz-address-elements": {
       "name": "@cosmkiwi/nz-address-elements",
-      "version": "0.4.1",
+      "version": "0.4.2",
       "dependencies": {
         "@cosmkiwi/anz-address-elements": "workspace:^",
       },
     },
     "packages/wrappers/nz-address-pack": {
       "name": "@cosmkiwi/nz-address-pack",
-      "version": "0.4.1",
+      "version": "0.4.2",
       "bin": {
         "nz-address-pack": "./dist/cli.js",
       },
@@ -136,7 +136,7 @@
     },
     "packages/wrappers/nz-address-svelte": {
       "name": "@cosmkiwi/nz-address-svelte",
-      "version": "0.4.1",
+      "version": "0.4.2",
       "dependencies": {
         "@cosmkiwi/anz-address-svelte": "workspace:^",
       },
