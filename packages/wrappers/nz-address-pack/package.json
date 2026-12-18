@@ -1,6 +1,6 @@
 {
   "name": "@cosmkiwi/nz-address-pack",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "CLI & ETL wrapper for New Zealand LINZ addresses (delegates to @cosmkiwi/anz-address-pack)",
   "type": "module",
   "main": "./dist/index.js",

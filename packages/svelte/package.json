@@ -1,6 +1,6 @@
 {
   "name": "@cosmkiwi/anz-address-svelte",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "Svelte 5 Single Smart Input autocomplete component for Australia & New Zealand (@cosmkiwi/anz-address)",
   "type": "module",
   "svelte": "./dist/index.js",

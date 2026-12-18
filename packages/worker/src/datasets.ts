@@ -108,7 +108,7 @@ export function buildDatasetConfigs(env: Partial<Env>): Record<"nz" | "au" | "an
       title: "NZ Address — Local-First, Edge & MCP | cosm.kiwi",
       heading: "@cosmkiwi/nz-address",
       tagline:
-        "Zero-API-key New Zealand address infrastructure — 2.43M+ LINZ addresses packed into static binary files (~2.0 MB street index + <code>numbers.bin</code>) and open Zstd Parquet on Cloudflare R2.",
+        "Zero-API-key New Zealand address infrastructure — 2.43M+ LINZ addresses packed into static binary files (~2.0 MB street index + <code>numbers.bin</code>) and open Zstd Parquet (with Stats NZ Meshblock 2026) on Cloudflare R2.",
       placeholder: "Enter a New Zealand address...",
       defaultReverseLat: -41.290659,
       defaultReverseLon: 174.78167,
@@ -123,7 +123,7 @@ export function buildDatasetConfigs(env: Partial<Env>): Record<"nz" | "au" | "an
       mcpPrefixQuery: "55 Cable St",
       parquetSampleWhere: `territorial_authority = 'Wellington City'`,
       footerAttribution:
-        "Code: MIT License · Contains data sourced from the LINZ Data Service licensed for reuse under CC BY 4.0 (NZ Addresses, Layer 123113).",
+        "Code: MIT License · Contains data sourced from the LINZ Data Service (NZ Addresses, Layer 123113) and Stats NZ Geographic Data Service (Meshblock Higher Geographies 2026, Layer 123519), licensed for reuse under CC BY 4.0.",
       tier1Mode: "local",
       tier1Subtitle:
         "<code>&lt;nz-address-search&gt;</code> lazy-loads the ~2.0 MB index once, searches locally in &lt;0.5 ms, and Range-fetches ~600 B on select.",
@@ -222,7 +222,7 @@ export function buildDatasetConfigs(env: Partial<Env>): Record<"nz" | "au" | "an
       mcpPrefixQuery: "100 St Georges Tce Perth",
       parquetSampleWhere: `state = 'NSW' AND locality = 'SYDNEY'`,
       footerAttribution:
-        "Code: MIT License · NZ Data: Contains data sourced from the LINZ Data Service licensed for reuse under CC BY 4.0 (Layer 123113) · AU Data: Incorporates or developed using G-NAF © Geoscape Australia licensed by the Commonwealth of Australia under the Open Geo-coded National Address File (G-NAF) End User Licence Agreement (CC BY 4.0; no mail-sending without secondary verification; subject to Australian Privacy Principles, Privacy Act 1988 (Cth)).",
+        "Code: MIT License · NZ Data: Contains data sourced from the LINZ Data Service (Layer 123113) and Stats NZ Geographic Data Service (Layer 123519), licensed for reuse under CC BY 4.0 · AU Data: Incorporates or developed using G-NAF © Geoscape Australia licensed by the Commonwealth of Australia under the Open Geo-coded National Address File (G-NAF) End User Licence Agreement (CC BY 4.0; no mail-sending without secondary verification; subject to Australian Privacy Principles, Privacy Act 1988 (Cth)).",
       tier1Mode: "edge",
       tier1Subtitle:
         "<code>&lt;nz-address-search mode=&quot;edge&quot;&gt;</code> downloads 0 KB to the browser and searches both NZ (2.43M) and AU (16.15M) in parallel via <code>/anz-address/api/search</code>.",
