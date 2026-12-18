@@ -2,7 +2,9 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import {
+  DataFrame,
   LazyFrame,
+  SpatialIndex,
   type StringView,
   type TypedArrayResult,
 } from "@cosmkiwi/bun-polars";
@@ -246,15 +248,28 @@ export function hasLinzExtraColumns(csvPath: string): boolean {
   );
 }
 
+export interface ExportLinzParquetOptions {
+  /**
+   * Optional path to cached Stats NZ Meshblock Higher Geographies 2026 WKB Parquet
+   * (`data/reference/meshblock-2026.parquet`). When provided, performs a single parallel
+   * `SpatialIndex` point-in-polygon pass + `LEFT JOIN` to attach `mb_2026_code`, `sa1_2026_code`,
+   * `sa2_2026_code`, `sa2_name`, `sa3_2026_code`, `ta_2026_code`, `ta_name`, `regc_2025_code`,
+   * `regc_name`, `urban_rural`, `urban_rural_indicator`, and `landwater`.
+   */
+  meshblockParquet?: string;
+}
+
 /**
  * Exports a clean, analytics-ready Zstd Parquet file (`nz-addresses.parquet`)
  * from LINZ NZ Addresses CSV with parsed WGS84 `lon`/`lat` Float64 columns,
+ * optionally enriched with Stats NZ Meshblock Higher Geographies 2026,
  * sorted by `(territorial_authority, suburb_locality, road_name, address_number)`
  * so DuckDB, Polars, and `@cosmkiwi/bun-polars` can prune row groups over HTTP Range.
  */
 export function exportLinzNzParquet(
   csvPath: string,
   parquetPath: string,
+  options: ExportLinzParquetOptions = {},
 ): { file: string; bytes: number; sha256: string } {
   fs.mkdirSync(path.dirname(parquetPath), { recursive: true });
 
@@ -265,7 +280,7 @@ export function exportLinzNzParquet(
   const hasRoadNameSuffix = rawCols.includes("road_name_suffix");
   const hasAddressNumberHigh = rawCols.includes("address_number_high");
 
-  const sql = `
+  const baseSql = `
     WITH parsed AS (
       SELECT
         TRY_CAST(address_id AS BIGINT) AS address_id,
@@ -289,24 +304,116 @@ export function exportLinzNzParquet(
     SELECT *
     FROM parsed
     WHERE road_name != '' AND lon IS NOT NULL AND lat IS NOT NULL
-    ORDER BY
-      territorial_authority,
-      suburb_locality,
-      road_name,
-      address_number,
-      address_number_suffix,
-      unit,
-      lon,
-      lat,
-      address_id
   `;
 
-  using q = raw.sql(sql);
-  q.sinkParquet(parquetPath, {
-    compression: "zstd",
-    compressionLevel: 3,
-    rowGroupSize: 100_000,
-  });
+  const mbPath = options.meshblockParquet
+    ? path.resolve(options.meshblockParquet)
+    : undefined;
+
+  if (mbPath && fs.existsSync(mbPath)) {
+    const t0 = performance.now();
+    using baseLf = raw.sql(baseSql);
+    using baseDf = baseLf.collect();
+
+    // Build & dispose the 57.5k-polygon R-Tree in a tight scope so memory is freed before JOIN
+    const matchedDf = (() => {
+      using mbGeomDf = DataFrame.readParquet(mbPath, {
+        columns: ["mb_2026_code", "geom_wkb"],
+      });
+      using idx = SpatialIndex.fromDataFrame(mbGeomDf, {
+        idCol: "mb_2026_code",
+        geomCol: "geom_wkb",
+      });
+      return idx.matchPoints(baseDf, "lon", "lat", "mb_2026_code");
+    })();
+
+    try {
+      using statsDf = matchedDf.sql(
+        `SELECT COUNT(mb_2026_code) AS matched, COUNT(*) AS total FROM self`,
+      );
+      const statsRow = statsDf.row(0);
+      const matchedCount = Number(statsRow.matched ?? 0);
+      const totalCount = Number(statsRow.total ?? 0);
+      const pct = totalCount > 0 ? ((matchedCount / totalCount) * 100).toFixed(3) : "0.000";
+      console.log(
+        `🗺️  Stats NZ Meshblock 2026 spatial join: ${matchedCount.toLocaleString()}/${totalCount.toLocaleString()} matched (${pct}%) in ${((performance.now() - t0) / 1000).toFixed(2)}s`,
+      );
+
+      using mbAttrs = LazyFrame.scanParquet(mbPath);
+      using enriched = LazyFrame.sql(
+        `
+        SELECT
+          a.address_id,
+          a.full_address,
+          a.unit,
+          a.address_number,
+          a.address_number_suffix,
+          a.address_number_high,
+          a.road_name,
+          a.road_name_type,
+          a.road_name_suffix,
+          a.full_road_name,
+          a.suburb_locality,
+          a.town_city,
+          a.territorial_authority,
+          a.lon,
+          a.lat,
+          a.mb_2026_code,
+          m.sa1_2026_code,
+          m.sa2_2026_code,
+          m.sa2_name,
+          m.sa3_2026_code,
+          m.ta_2026_code,
+          m.ta_name,
+          m.regc_2025_code,
+          m.regc_name,
+          m.urban_rural,
+          m.urban_rural_indicator,
+          m.landwater
+        FROM addr a
+        LEFT JOIN mb m ON a.mb_2026_code = m.mb_2026_code
+        ORDER BY
+          a.territorial_authority,
+          a.suburb_locality,
+          a.road_name,
+          a.address_number,
+          a.address_number_suffix,
+          a.unit,
+          a.lon,
+          a.lat,
+          a.address_id
+        `,
+        { addr: matchedDf, mb: mbAttrs },
+      );
+
+      enriched.sinkParquet(parquetPath, {
+        compression: "zstd",
+        compressionLevel: 3,
+        rowGroupSize: 100_000,
+      });
+    } finally {
+      matchedDf.dispose();
+    }
+  } else {
+    using q = raw.sql(`
+      ${baseSql}
+      ORDER BY
+        territorial_authority,
+        suburb_locality,
+        road_name,
+        address_number,
+        address_number_suffix,
+        unit,
+        lon,
+        lat,
+        address_id
+    `);
+    q.sinkParquet(parquetPath, {
+      compression: "zstd",
+      compressionLevel: 3,
+      rowGroupSize: 100_000,
+    });
+  }
 
   const { bytes, sha256 } = hashFileSha256(parquetPath);
   return {

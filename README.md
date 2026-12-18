@@ -135,7 +135,7 @@ Every forward search / geocode response returns explicit `exactMatch`, `roadMatc
 
 ## Open Zstd Parquet Datasets (3-URL Public Contract)
 
-Both **NZ LINZ (`~45.3 MB` Zstd)** and **AU G-NAF (`~243 MB` Zstd, 100% ABS Mesh Block 2026)** are published as analytics-ready Zstd Parquet files (`100,000`-row groups, pre-sorted for row-group pruning) with CORS and `Accept-Ranges: bytes` for direct remote HTTP `206` Range queries (no API keys required):
+Both **NZ LINZ (`~48.8 MB` Zstd, 100% Stats NZ Meshblock Higher Geographies 2026)** and **AU G-NAF (`~243 MB` Zstd, 100% ABS Mesh Block 2026)** are published as analytics-ready Zstd Parquet files (`100,000`-row groups, pre-sorted for row-group pruning) with CORS and `Accept-Ranges: bytes` for direct remote HTTP `206` Range queries (no API keys required):
 
 | Purpose | URL Pattern | Cache Policy |
 | --- | --- | --- |
@@ -193,7 +193,7 @@ bun run packages/packer/src/cli.ts --country au --input ./data/gnaf --out ./sear
 ## Licensing & Data Attribution
 
 - **Code:** [MIT License](./LICENSE)
-- **New Zealand Address Data:** Contains data sourced from the **LINZ Data Service** licensed for reuse under **CC BY 4.0** (`NZ Addresses`, Layer ID `123113`, Crown Copyright). Attribution to the LINZ Data Service under CC BY 4.0 must be retained when redistributing or using the NZ address dataset.
+- **New Zealand Address & Statistical Geography Data:** Contains data sourced from the **LINZ Data Service** (`NZ Addresses`, Layer ID `123113`, Crown Copyright) and **Stats NZ Geographic Data Service** (`Meshblock Higher Geographies 2026`, Layer ID `123519`), both licensed for reuse under **CC BY 4.0**. Attribution to the LINZ Data Service and Stats NZ under CC BY 4.0 must be retained when redistributing or using the NZ dataset.
 - **Australian Address Data:** Incorporates or developed using **G-NAF © Geoscape Australia** licensed by the Commonwealth of Australia under the **Open Geo-coded National Address File (G-NAF) End User Licence Agreement** (based on CC BY 4.0).
   - **Mail-Sending Restriction:** The open G-NAF data must not be used for the generation of an address or the compilation of an address for the sending of mail unless the user has verified that each address to be used for the sending of mail is capable of receiving mail by reference to a secondary source of information.
   - **Privacy:** End users must only use the data in ways that are consistent with the **Australian Privacy Principles** issued under the *Privacy Act 1988 (Cth)*.

@@ -58,17 +58,22 @@ export const GEOCODE_CODE_BY_NAME: Record<string, number> = Object.fromEntries(
   Object.entries(GEOCODE_TYPE_MAP).map(([id, code]) => [code, Number(id)]),
 );
 
-export const LINZ_ATTRIBUTION = `LINZ Data Attribution
-=====================
+export const LINZ_ATTRIBUTION = `LINZ & Stats NZ Data Attribution
+================================
 Contains data sourced from the LINZ Data Service licensed for reuse under CC BY 4.0.
 - Layer: NZ Addresses (Layer ID: 123113)
 - License: Creative Commons Attribution 4.0 International (CC BY 4.0)
 - Copyright: Crown Copyright (Land Information New Zealand)
 
+When statistical geographies are included in nz-addresses.parquet:
+Contains data sourced from the Stats NZ Geographic Data Service licensed for reuse under CC BY 4.0.
+- Layer: Meshblock Higher Geographies 2026 (Layer ID: 123519)
+- License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+
 Reuse and Redistribution Notice:
 You are free to use, reuse, and share this data within personal, civic, or
-commercial applications, provided attribution to the LINZ Data Service under
-CC BY 4.0 is retained.
+commercial applications, provided attribution to the LINZ Data Service and
+Stats NZ under CC BY 4.0 is retained.
 `;
 
 export const GNAF_ATTRIBUTION = `G-NAF Data Attribution

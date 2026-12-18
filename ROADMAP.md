@@ -52,16 +52,14 @@ See [docs/anz-package-design.md](./docs/anz-package-design.md) for the full comp
 
 ## Phase 2 (`v0.5.0`) — NZ Spatial Enrichment (`@cosmkiwi/bun-polars` `SpatialIndex`)
 
-Enrich `nz-addresses.parquet` (and `v4.0` `geocodeMeta`) using pre-staged EPSG:4326 WKB GeoParquet reference layers in R2 while keeping the base dataset 100% **CC BY 4.0** (LINZ + Stats NZ) and adding **0 bytes** to the autocomplete street index:
+Enrich `nz-addresses.parquet` (and `v4.0` `geocodeMeta`) using pre-staged EPSG:4326 WKB GeoParquet reference layers while keeping the base dataset 100% **CC BY 4.0** (LINZ + Stats NZ) and adding **0 bytes** to the autocomplete street index:
 
-1. **Stats NZ Statistical Geographies (`meshblock_code`, `sa2_code`, `sa2_name`):**
-   - Spatial join against Stats NZ **Generalised Clipped Meshblocks** via `@cosmkiwi/bun-polars` `SpatialIndex` (~1s over 2.43M addresses), followed by a hash join to the Stats NZ Meshblock → SA2 concordance.
-   - Added to `nz-addresses.parquet` only (keeps autocomplete `.bin` files lean; matches AU G-NAF's built-in `MB_2026_CODE` analytics parity).
-2. **LINZ Geocode Placement Inference (`geocode_type`, `reliability`):**
+1. **Stats NZ Meshblock Higher Geographies 2026 *(Implemented)*:**
+   - Pure-Bun WFS fetcher + ISO WKB encoder (`fetch-meshblock-nz.ts`, `layer-123519`, 57,559 polygons) + single-pass `@cosmkiwi/bun-polars` `SpatialIndex` point-in-polygon join (`2,430,755 / 2,430,755` = **100.000% match rate in `3.11s`**; `5.44s` total end-to-end build; `48.79 MB` Zstd Parquet).
+   - Attaches `mb_2026_code` (exact parity with AU G-NAF's `mb_2026_code`), `sa1_2026_code`, `sa2_2026_code`, `sa2_name`, `sa3_2026_code`, `ta_2026_code`, `ta_name`, `regc_2025_code`, `regc_name`, `urban_rural`, `urban_rural_indicator`, and `landwater` — verified by 46 `DataContract` checks in `validate_nz_index.ts` and credited to Stats NZ Geographic Data Service (CC BY 4.0).
+2. **LINZ Geocode Placement Inference (`geocode_type`, `reliability`) *(Planned)*:**
    - Fast boolean containment checks via `SpatialIndex` against **LINZ Building Outlines (`layer-101290`)** → `BC` (Building Centroid) and **LINZ Primary Parcels (`layer-50772`)** → `PC` (Property Centroid), falling back to `UNK`.
    - Written to both `nz-addresses.parquet` and `numbers.bin` `geocodeMeta` using the exact same G-NAF `GEOCODE_TYPE_AUT` codes.
-3. **Attribution:**
-   - Include Stats NZ CC BY 4.0 attribution alongside LINZ CC BY 4.0 whenever Stats NZ boundaries are included.
 
 ---
 

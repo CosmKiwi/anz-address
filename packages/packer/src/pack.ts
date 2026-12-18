@@ -43,7 +43,9 @@ export {
   exportLinzNzParquet,
   ingestLinzNzCsv,
   ingestLinzNzFromParquet,
+  type ExportLinzParquetOptions,
 } from "./ingest-linz-nz.js";
+export { geoJsonToWkb, packWkbColumn } from "./wkb.js";
 export { writeBinaryIndex, type WriteIndexOptions } from "./write-index.js";
 
 export interface PackOptions {
@@ -54,6 +56,12 @@ export interface PackOptions {
   artifactPrefix?: string;
   /** Optional output path for the clean Zstd Parquet export (e.g. "./search_index/nz/nz-addresses.parquet"). */
   parquetOut?: string;
+  /**
+   * Optional path to Stats NZ Meshblock Higher Geographies 2026 WKB Parquet
+   * (`data/reference/meshblock-2026.parquet`) to enrich `nz-addresses.parquet`
+   * via `@cosmkiwi/bun-polars` `SpatialIndex`.
+   */
+  meshblockParquet?: string;
 }
 
 export async function packAddresses(
@@ -77,7 +85,9 @@ export async function packAddresses(
     parquetMeta =
       country === "AU"
         ? exportGnafAuParquet(csvPath, parquetPathResolved)
-        : exportLinzNzParquet(csvPath, parquetPathResolved);
+        : exportLinzNzParquet(csvPath, parquetPathResolved, {
+            meshblockParquet: options.meshblockParquet,
+          });
   }
 
   const { columns } =

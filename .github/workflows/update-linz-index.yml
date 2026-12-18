@@ -41,6 +41,21 @@ jobs:
           mkdir -p data/linz
           bun run packages/packer/src/fetch-linz.ts ./data/linz/nz-addresses.csv
 
+      - name: Restore cached Stats NZ Meshblock 2026 reference Parquet
+        uses: actions/cache@v4
+        with:
+          path: data/reference/meshblock-2026.parquet
+          key: stats-nz-meshblock-2026-layer-123519-v1
+
+      - name: Ensure Stats NZ Meshblock 2026 reference Parquet
+        env:
+          STATS_NZ_API_KEY: ${{ secrets.STATS_NZ_API_KEY }}
+        run: |
+          mkdir -p data/reference
+          if [[ -n "${STATS_NZ_API_KEY:-}" && ! -f ./data/reference/meshblock-2026.parquet ]]; then
+            bun run packages/packer/src/fetch-meshblock-nz.ts ./data/reference/meshblock-2026.parquet
+          fi
+
       - name: Pack binary search index
         id: pack
         run: |

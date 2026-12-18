@@ -3,13 +3,13 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { LazyFrame } from "@cosmkiwi/bun-polars";
+import { DataFrame, LazyFrame } from "@cosmkiwi/bun-polars";
 import {
   NZAddressSearch,
   matchLeaves,
   resolveAddress,
 } from "../../core/src/index.js";
-import { packAddresses } from "../src/pack.js";
+import { geoJsonToWkb, packAddresses, packWkbColumn } from "../src/pack.js";
 
 function toArrayBuffer(buf: Buffer): ArrayBuffer {
   return buf.buffer.slice(
@@ -160,6 +160,80 @@ describe("packer -> core round-trip", () => {
         using pq = LazyFrame.scanParquet(parquetPath);
         using df = pq.collect();
         expect(df.height).toBe(7);
+      }
+
+      // Synthetic Stats NZ Meshblock 2026 WKB Parquet spatial join round-trip
+      const mbPath = path.join(tmpDir, "meshblock-2026.parquet");
+      const wellingtonPoly = geoJsonToWkb({
+        type: "Polygon",
+        coordinates: [
+          [
+            [174.7, -41.35],
+            [174.85, -41.35],
+            [174.85, -41.2],
+            [174.7, -41.2],
+            [174.7, -41.35],
+          ],
+        ],
+      })!;
+      const aucklandMultiPoly = geoJsonToWkb({
+        type: "MultiPolygon",
+        coordinates: [
+          [
+            [
+              [174.7, -37.05],
+              [174.9, -37.05],
+              [174.9, -36.8],
+              [174.7, -36.8],
+              [174.7, -37.05],
+            ],
+          ],
+        ],
+      })!;
+      {
+        using mbDf = DataFrame.fromColumns({
+          mb_2026_code: ["2140100", "0132400"],
+          sa1_2026_code: ["7020101", "7001234"],
+          sa2_2026_code: ["251400", "133200"],
+          sa2_name: ["Te Aro", "Auckland Central West"],
+          sa3_2026_code: ["50210", "50010"],
+          ta_2026_code: ["047", "076"],
+          ta_name: ["Wellington City", "Auckland"],
+          regc_2025_code: ["09", "02"],
+          regc_name: ["Wellington Region", "Auckland Region"],
+          urban_rural: ["1201", "1101"],
+          urban_rural_indicator: ["Major urban area", "Major urban area"],
+          landwater: ["Mainland", "Mainland"],
+          geom_wkb: packWkbColumn([wellingtonPoly, aucklandMultiPoly]),
+        });
+        mbDf.writeParquet(mbPath, { compression: "zstd" });
+      }
+
+      const enrichedDir = path.join(tmpDir, "out-enriched");
+      const enrichedPqPath = path.join(enrichedDir, "nz-addresses.parquet");
+      await packAddresses(csvPath, enrichedDir, {
+        dataVersion: "2026-12-LINZ-MB-TEST",
+        artifactPrefix: "2026-12-LINZ-MB-TEST-1",
+        parquetOut: enrichedPqPath,
+        meshblockParquet: mbPath,
+      });
+
+      {
+        using df = DataFrame.readParquet(enrichedPqPath);
+        expect(df.height).toBe(7);
+        const rows = df.toRows();
+        const cable = rows.find((r) => r.road_name === "Cable");
+        expect(cable?.mb_2026_code).toBe("2140100");
+        expect(cable?.sa2_name).toBe("Te Aro");
+        expect(cable?.regc_name).toBe("Wellington Region");
+
+        const akl = rows.find((r) => r.suburb_locality === "Auckland Central");
+        expect(akl?.mb_2026_code).toBe("0132400");
+        expect(akl?.sa2_name).toBe("Auckland Central West");
+
+        // Kerikeri (outside both synthetic boxes) stays cleanly null via LEFT JOIN
+        const kerikeri = rows.find((r) => r.suburb_locality === "Kerikeri");
+        expect(kerikeri?.mb_2026_code).toBeNull();
       }
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
