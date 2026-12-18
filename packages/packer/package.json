@@ -52,7 +52,7 @@
     "bun": ">=1.2.0"
   },
   "dependencies": {
-    "@cosmkiwi/bun-polars": "^0.2.3",
+    "@cosmkiwi/bun-polars": "^0.2.4",
     "commander": "^12.1.0"
   },
   "license": "MIT"
