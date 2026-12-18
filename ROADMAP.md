@@ -1,6 +1,6 @@
 # Roadmap & Changelog
 
-This document tracks every shipped milestone (`v0.1.x` → `v0.4.0`) and planned phases for `@cosmkiwi/anz-address` (plus its `@cosmkiwi/nz-address` and `@cosmkiwi/au-address` country wrappers).
+This document tracks every shipped milestone (`v0.1.x` → `v0.4.3`) and planned phases for `@cosmkiwi/anz-address` (plus its `@cosmkiwi/nz-address` and `@cosmkiwi/au-address` country wrappers).
 
 ---
 
@@ -72,7 +72,7 @@ Populate NZ postcodes into both `nz-addresses.parquet` (`postcode`, `postcode_so
 2. **Zero-PII Crowdsourcing on `cosm.kiwi/nz-address/`:**
    - Inline postcode submission chip on resolved NZ addresses missing a postcode, with explicit **CC0 1.0** public-domain dedication.
    - **Stable Keys:** Key submissions by `(mb_2026_code, road_key, suburb_key)` + optional `address_id` (never transient `corridor_id`) so contributions survive weekly LINZ rebuilds.
-   - **Zero-PII Pseudonymous Contributor Identity (Cloudflare Free Tier, batch bad-actor quarantine):** Use WebAuthn Passkeys (`credential_id` + public key, zero PII, zero email-delivery cost) paired with Cloudflare Turnstile + D1 (or immutable per-submission R2 objects), allowing one-command batch quarantine/rollback of any bad `contributor_id` while gating promotions on minimum confirmation count & consensus rating. *(Optional future anti-Sybil upgrade: ephemeral email magic code → salted `HMAC-SHA256(pepper, email)`.)*
+   - **Zero-PII Pseudonymous Contributor Identity (Cloudflare Free Tier, batch bad-actor quarantine):** Use WebAuthn Passkeys (`credential_id` + public key, zero PII, zero email-delivery cost — triggered inline at the final *"Confirm & dedicate (CC0)"* click to minimize drop-off) paired with Cloudflare Turnstile + D1 (or immutable per-submission R2 objects), allowing one-command batch quarantine/rollback of any bad `contributor_id` while gating promotions on minimum confirmation count & consensus rating. *(Optional future anti-Sybil upgrade: ephemeral email magic code → salted `HMAC-SHA256(pepper, email)`.)*
 3. **Weekly Consensus Reconciliation (`update-linz-index.yml`):**
    - Require `>= 2` independent non-quarantined `contributor_id` confirmations (or `1` matching a CC seed) before promoting a postcode (`postcode_source = "crowd-verified"`).
 
