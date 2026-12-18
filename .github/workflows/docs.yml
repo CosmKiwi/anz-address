@@ -1,0 +1,75 @@
+name: Docs & GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "packages/core/src/**"
+      - "packages/packer/src/**"
+      - "docs/**"
+      - "scripts/generate-llms-docs.ts"
+      - "scripts/run-typedoc.mjs"
+      - "README.md"
+      - "ARCHITECTURE.md"
+      - "ROADMAP.md"
+      - "AGENTS.md"
+      - "typedoc.json"
+      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build packages
+        run: bun run build
+
+      - name: Generate TypeDoc API site
+        run: bun run docs:ts
+
+      - name: Generate llms.txt & llms-full.txt
+        run: bun run docs:llms
+
+      - name: Mark .nojekyll & upload Pages artifact
+        run: touch docs-site/.nojekyll
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs-site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

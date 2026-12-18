@@ -55,4 +55,12 @@ describe("workspace version & publish consistency", () => {
       expect(match?.[1]).toBe(pkg.version);
     }
   });
+
+  test("parent packages bundle static llms.txt in npm files", () => {
+    for (const dir of ["packages/core", "packages/packer"]) {
+      const pkg = readJson(`${dir}/package.json`);
+      expect(pkg.files).toContain("llms.txt");
+      expect(fs.existsSync(path.join(ROOT, dir, "llms.txt"))).toBe(true);
+    }
+  });
 });

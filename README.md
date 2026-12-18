@@ -17,7 +17,9 @@
 **Open, serverless address and geospatial infrastructure for Australia and New Zealand** — low-latency street search, geocoding, reverse geocoding, MCP spatial lookup, and open Zstd Parquet exports backed by **18.59M+ authoritative addresses** (**2.43M+ NZ LINZ + Stats NZ MB2026** and **16.15M+ AU G-NAF + ABS MB2026**), static `v4.0` binary indexes, and HTTP `206 Partial Content` byte-range requests.
 
 - **Live Demos & Endpoints:** [ANZ Combined (`cosm.kiwi/anz-address/`)](https://cosm.kiwi/anz-address/) · [New Zealand (`cosm.kiwi/nz-address/`)](https://cosm.kiwi/nz-address/) · [Australia (`cosm.kiwi/au-address/`)](https://cosm.kiwi/au-address/)
-- **Architecture & Docs:** [ARCHITECTURE.md](./ARCHITECTURE.md) · [ROADMAP.md](./ROADMAP.md) · [ANZ Package Design](./docs/anz-package-design.md)
+- **Guides:** [Client & Components](./docs/client-and-components.md) · [Edge REST & MCP](./docs/edge-api-and-mcp.md) · [Open Zstd Parquet](./docs/parquet-datasets.md) · [Packing & Self-Hosting](./docs/packing-and-self-hosting.md)
+- **Design & Roadmap:** [ARCHITECTURE.md](./ARCHITECTURE.md) · [ROADMAP.md](./ROADMAP.md) · [ANZ Package Design](./docs/anz-package-design.md)
+- **API Reference & LLM Docs:** [Docs Site (TypeDoc)](https://cosmkiwi.github.io/anz-address/) · [`llms.txt`](https://cosmkiwi.github.io/anz-address/llms.txt) · [`llms-full.txt`](https://cosmkiwi.github.io/anz-address/llms-full.txt) · [`AGENTS.md`](./AGENTS.md)
 
 - **Stage 1 (Corridor Search):** `< 0.5 ms` in-memory `O(log N)` binary search (`~2.0 MB` NZ / `~11.2 MB` AU street index, lazy-loaded on focus in local mode or `0 KB` in edge mode).
 - **Stage 2 (Address & Coordinate Resolution):** Single HTTP `206` Range request (`~350 B – 2 KB`) for exact street/unit numbers, postcodes, geocode placement types, and WGS84 coordinates.

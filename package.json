@@ -17,6 +17,8 @@
     "validate:au": "bun run scripts/validate_au_index.ts",
     "test:hardening": "bun run scripts/test_hardening.ts",
     "audit:coords": "bun run scripts/measure_coord_error.ts",
+    "docs:ts": "node scripts/run-typedoc.mjs",
+    "docs:llms": "bun run scripts/generate-llms-docs.ts",
     "dev:svelte": "bun run --filter example-svelte-kit dev",
     "dev:vanilla": "bun run examples/vanilla-html/serve.ts",
     "dev:worker": "bun run --filter @cosmkiwi/nz-address-worker dev:local"
@@ -25,6 +27,7 @@
     "@cosmkiwi/bun-polars": "^0.2.6",
     "@types/node": "^26.6.11",
     "bun-types": "^1.4.5",
+    "typedoc": "^0.28.0",
     "typescript": "^7.0.2"
   }
 }
