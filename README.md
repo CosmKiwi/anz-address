@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./assets/anz-address-hero.png" alt="@cosmkiwi/anz-address — Zero-API-key Australia &amp; New Zealand Address Infrastructure" width="100%" />
+  <img src="./assets/anz-address-hero.png" alt="@cosmkiwi/anz-address — Open, Serverless Australia &amp; New Zealand Address and Geospatial Infrastructure" width="100%" />
 </p>
 
 # `@cosmkiwi/anz-address`
@@ -8,13 +8,13 @@
 [![LINZ Weekly Sync](https://github.com/CosmKiwi/anz-address/actions/workflows/update-linz-index.yml/badge.svg)](https://github.com/CosmKiwi/anz-address/actions/workflows/update-linz-index.yml)
 [![NZ Dataset](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fcosm.kiwi%2Fnz-address%2Fdata%2Fmanifest.json&query=%24.data_version&label=NZ%20LINZ&color=2563eb)](https://cosm.kiwi/nz-address/data/manifest.json)
 [![AU Dataset](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fcosm.kiwi%2Fau-address%2Fdata%2Fmanifest.json&query=%24.data_version&label=AU%20G-NAF&color=0f766e)](https://cosm.kiwi/au-address/data/manifest.json)
-[![Accuracy](https://img.shields.io/badge/accuracy-0.40m%20median-16a34a)](#methodology--binary-format)
+[![Coordinate Reconstruction](https://img.shields.io/badge/coordinate%20reconstruction-0.40m%20median-16a34a)](./ARCHITECTURE.md#23-coordinate-reconstruction-antimeridian-wrapping--accuracy)
 [![License: MIT](https://img.shields.io/badge/license-MIT%20%2F%20CC%20BY%204.0-64748b)](./LICENSE)
 
 > [!WARNING]
 > **Experimental / Early Preview (`0.x`):** APIs and binary index formats may evolve before `1.0`. This is an independent community project and is not affiliated with or endorsed by any government agency or data provider.
 
-**Zero-API-key Australia & New Zealand address infrastructure** — low-latency street search, geocoding, reverse geocoding, MCP spatial lookup, and open Zstd Parquet exports backed by **18.59M+ authoritative addresses** (**2.43M+ NZ LINZ** + **16.15M+ AU G-NAF**), static `v4.0` binary indexes, and HTTP `206 Partial Content` byte-range requests.
+**Open, serverless address and geospatial infrastructure for Australia and New Zealand** — low-latency street search, geocoding, reverse geocoding, MCP spatial lookup, and open Zstd Parquet exports backed by **18.59M+ authoritative addresses** (**2.43M+ NZ LINZ + Stats NZ MB2026** and **16.15M+ AU G-NAF + ABS MB2026**), static `v4.0` binary indexes, and HTTP `206 Partial Content` byte-range requests.
 
 - **Live Demos & Endpoints:** [ANZ Combined (`cosm.kiwi/anz-address/`)](https://cosm.kiwi/anz-address/) · [New Zealand (`cosm.kiwi/nz-address/`)](https://cosm.kiwi/nz-address/) · [Australia (`cosm.kiwi/au-address/`)](https://cosm.kiwi/au-address/)
 - **Architecture & Docs:** [ARCHITECTURE.md](./ARCHITECTURE.md) · [ROADMAP.md](./ROADMAP.md) · [ANZ Package Design](./docs/anz-package-design.md)
@@ -22,6 +22,34 @@
 - **Stage 1 (Corridor Search):** `< 0.5 ms` in-memory `O(log N)` binary search (`~2.0 MB` NZ / `~11.2 MB` AU street index, lazy-loaded on focus in local mode or `0 KB` in edge mode).
 - **Stage 2 (Address & Coordinate Resolution):** Single HTTP `206` Range request (`~350 B – 2 KB`) for exact street/unit numbers, postcodes, geocode placement types, and WGS84 coordinates.
 - **Atomic Releases:** Binary and Zstd Parquet artifacts are published under immutable versioned prefixes (`max-age=31536000, immutable`) referenced by a short-cached `manifest.json` (`max-age=300`) so clients never mix mismatched indexes and byte offsets.
+- **Coordinate Fidelity:** The `v4.0` binary index reconstructs source coordinates with `~0.40 m` median error (NZ `0.389 m`, AU `0.406 m`). This measures encoding and reconstruction fidelity, not the physical positional accuracy of the upstream LINZ or G-NAF source points. Full unquantized `Float64` coordinates are preserved in `{nz,au}-addresses.parquet`.
+
+```mermaid
+flowchart LR
+  subgraph Storage["Atomic R2 Snapshot (manifest.json + immutable prefix)"]
+    S1["Stage 1 Street Index\n(~2.0 MB NZ / ~11.2 MB AU)"]
+    S2["Stage 2 numbers.bin\n(HTTP 206 Range ~350 B - 2 KB)"]
+    PQ["Open Zstd Parquet\n(NZ ~49 MB / AU ~243 MB)"]
+  end
+
+  subgraph Clients["Layer 1: Local-First Client"]
+    UI["Core / Svelte 5 / Web Components\n(mode=local)"]
+  end
+
+  subgraph Edge["Layer 2: Edge REST & MCP"]
+    W["Cloudflare Worker\n/api/search · /api/reverse · /mcp"]
+  end
+
+  subgraph Analytics["Layer 3: Remote Analytics"]
+    SQL["bun-polars · DuckDB · Python · hyparquet"]
+  end
+
+  UI -->|"1. Lazy load once"| S1
+  UI -->|"2. Range fetch on select"| S2
+  W -->|"Worker RAM + R2 Range"| S1
+  W -->|"R2 Range"| S2
+  SQL -->|"HTTP 206 row-group pruning"| PQ
+```
 
 ---
 
@@ -135,7 +163,7 @@ Every forward search / geocode response returns explicit `exactMatch`, `roadMatc
 
 ## Open Zstd Parquet Datasets (3-URL Public Contract)
 
-Both **NZ LINZ (`~48.8 MB` Zstd, 100% Stats NZ Meshblock Higher Geographies 2026)** and **AU G-NAF (`~243 MB` Zstd, 100% ABS Mesh Block 2026)** are published as analytics-ready Zstd Parquet files (`100,000`-row groups, pre-sorted for row-group pruning) with CORS and `Accept-Ranges: bytes` for direct remote HTTP `206` Range queries (no API keys required):
+Both **NZ LINZ (`~48.8 MB` Zstd, 100% Stats NZ Meshblock Higher Geographies 2026)** and **AU G-NAF (`~243 MB` Zstd, 100% ABS Mesh Block 2026)** are published as analytics-ready Zstd Parquet files (`100,000`-row groups, pre-sorted for row-group pruning) with CORS and `Accept-Ranges: bytes` for direct remote HTTP `206` Range queries over HTTPS:
 
 | Purpose | URL Pattern | Cache Policy |
 | --- | --- | --- |
@@ -157,17 +185,12 @@ using act = au.sql(`SELECT COUNT(*) AS n FROM self WHERE state = 'ACT'`).collect
 
 ---
 
-## Methodology & Binary Format
+## Known Limitations & Specification
 
-Full byte-level specifications for `v3.0`–`v3.2` and `v4.0` live in [ARCHITECTURE.md](./ARCHITECTURE.md).
+See [ARCHITECTURE.md](./ARCHITECTURE.md) for the full `v4.0` binary wire specification, coordinate reconstruction validation (`p50 = 0.389 m` NZ / `0.406 m` AU), and atomic R2 publication protocol.
 
-- **Verified Coordinate Accuracy (`int16` corridor-centroid deltas):**
-  - **New Zealand (2,439,193 LINZ addresses):** `p50 = 0.389 m`, `p99.9 = 0.716 m`, `99.9995% < 1 m`.
-  - **Australia (16,151,688 G-NAF addresses):** `p50 = 0.406 m`, `p99 = 0.713 m`, `99.9895%` un-clamped.
-  - Full IEEE-754 `Float64` coordinates are preserved unmodified in `nz-addresses.parquet` and `au-addresses.parquet`.
-- **Known Limitations:**
-  - **NZ Postcodes & PO Boxes:** LINZ `layer-123113` does not include NZ postcodes or PO Boxes (`postcode` is omitted on NZ addresses).
-  - **AU Mail Sending:** Open G-NAF includes postcodes (`100%` populated) and `GEOCODE_TYPE_CODE`, but is subject to the Open G-NAF EULA mail-sending restriction below.
+- **NZ Postcodes & PO Boxes:** LINZ `layer-123113` does not include NZ postcodes or PO Boxes (`postcode` is omitted on NZ addresses).
+- **AU Mail Sending:** Open G-NAF includes postcodes (`100%` populated) and `GEOCODE_TYPE_CODE`, but is subject to the Open G-NAF EULA mail-sending restriction below.
 
 ---
 
@@ -187,6 +210,13 @@ bun run test:hardening
 bun run packages/packer/src/cli.ts --country nz --input ./data/linz/nz-addresses.csv --out ./search_index/nz --parquet-out ./search_index/nz/nz-addresses.parquet
 bun run packages/packer/src/cli.ts --country au --input ./data/gnaf --out ./search_index/au --parquet-out ./search_index/au/au-addresses.parquet
 ```
+
+---
+
+## Fair Use, Availability & Privacy
+
+- **Public Endpoints (`cosm.kiwi/{anz,nz,au}-address/`):** Provided free on a **best-effort, fair-use basis** for evaluation, demos, open-source tooling, and light workloads — with **no commercial SLA** or uptime guarantee. For production or high-volume workloads, self-host the static binary/Parquet artifacts on your own R2/S3 bucket and deploy `packages/worker` directly.
+- **Privacy & Logging:** The public Cloudflare Worker does not require accounts, cookies, or API keys and does not maintain a user or query history database. Standard Cloudflare Workers invocation logs are enabled for short-term operational debugging/abuse mitigation; because address searches and reverse-geocoding coordinates can contain personal or residential location data, avoid sending sensitive user queries to the public demo endpoint and use **Local Mode** (`mode="local"`) or a self-hosted Worker for privacy-sensitive production apps.
 
 ---
 
