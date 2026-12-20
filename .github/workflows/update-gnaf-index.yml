@@ -2,8 +2,8 @@ name: Quarterly AU G-NAF Address Index Update
 
 on:
   schedule:
-    # Quarterly: 1st Sunday of Mar, Jun, Sep, Dec at 04:00 UTC (after Geoscape's Feb/May/Aug/Nov releases)
-    - cron: "0 4 1-7 3,6,9,12 0"
+    # Quarterly: 1st of Mar, Jun, Sep, Dec at 04:00 UTC (after Geoscape's Feb/May/Aug/Nov releases)
+    - cron: "0 4 1 3,6,9,12 *"
   workflow_dispatch:
     inputs:
       gnaf_zip_url:
