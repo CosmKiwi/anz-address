@@ -196,12 +196,38 @@ export async function readCorridorLeavesFromR2(
   };
 }
 
+async function mapSettledWithConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  fn: (item: T) => Promise<R>,
+): Promise<PromiseSettledResult<R>[]> {
+  const results: PromiseSettledResult<R>[] = new Array(items.length);
+  let nextIndex = 0;
+  const workerCount = Math.max(1, Math.min(concurrency, items.length));
+
+  async function worker() {
+    while (nextIndex < items.length) {
+      const i = nextIndex++;
+      try {
+        const value = await fn(items[i]);
+        results[i] = { status: "fulfilled", value };
+      } catch (reason) {
+        results[i] = { status: "rejected", reason };
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: workerCount }, () => worker()));
+  return results;
+}
+
 export async function edgeSearch(
   bucket: R2Bucket,
   prefix: string,
   query: string,
   limit = 8,
   ttlMs = DEFAULT_MANIFEST_TTL_MS,
+  maxProbes = 8,
 ): Promise<EdgeSearchResponse> {
   // Pin this entire request to one immutable IsolateIndexState snapshot
   const { state, coldStart, initMs } = await getIsolateIndex(
@@ -212,7 +238,11 @@ export async function edgeSearch(
 
   const t1 = performance.now();
   const parsed = parseAddressQuery(query);
-  const stage1Limit = parsed.numberPart ? Math.max(limit, 16) : limit;
+  const effectiveProbes =
+    parsed.roadQuery.length <= 3 ? Math.min(maxProbes, 4) : maxProbes;
+  const stage1Limit = parsed.numberPart
+    ? Math.max(limit, effectiveProbes)
+    : limit;
   const meta =
     parsed.roadQuery.length >= 2
       ? state.reader.searchRoadsWithMeta(parsed.roadQuery, {
@@ -234,10 +264,12 @@ export async function edgeSearch(
   let addresses: ResolvedAddress[] = [];
 
   if (parsed.numberPart && corridors.length > 0) {
-    const toProbe = corridors.slice(0, Math.min(stage1Limit, 16));
+    const toProbe = corridors.slice(0, Math.min(corridors.length, effectiveProbes));
     const t2 = performance.now();
-    const slices = await Promise.all(
-      toProbe.map(async (corridor) => ({
+    const settled = await mapSettledWithConcurrency(
+      toProbe,
+      4,
+      async (corridor) => ({
         corridor,
         slice: await readCorridorLeavesFromR2(
           bucket,
@@ -245,9 +277,21 @@ export async function edgeSearch(
           corridor,
           state.reader,
         ),
-      })),
+      }),
     );
     stage2Ms = performance.now() - t2;
+
+    const slices: {
+      corridor: CorridorResult;
+      slice: { leaves: ReturnType<BinaryIndexReader["unpackLeaves"]>; byteLength: number; durationMs: number };
+    }[] = [];
+    for (const r of settled) {
+      if (r.status === "fulfilled") {
+        slices.push(r.value);
+      } else {
+        console.warn("[edgeSearch] transient R2 corridor read failed:", r.reason);
+      }
+    }
 
     for (const { corridor, slice } of slices) {
       r2RangeBytes += slice.byteLength;
@@ -467,10 +511,49 @@ export async function edgeSearchAnz(
   bias?: "NZ" | "AU",
   ttlMs = DEFAULT_MANIFEST_TTL_MS,
 ): Promise<EdgeAnzSearchResponse> {
-  const [nzRes, auRes] = await Promise.all([
-    edgeSearch(bucket, nzPrefix, query, limit, ttlMs),
-    edgeSearch(bucket, auPrefix, query, limit, ttlMs),
+  const [nzSettled, auSettled] = await Promise.allSettled([
+    edgeSearch(bucket, nzPrefix, query, limit, ttlMs, 6),
+    edgeSearch(bucket, auPrefix, query, limit, ttlMs, 6),
   ]);
+
+  if (nzSettled.status === "rejected" && auSettled.status === "rejected") {
+    throw nzSettled.reason;
+  }
+
+  if (nzSettled.status === "rejected" && auSettled.status === "fulfilled") {
+    console.warn(
+      "[edgeSearchAnz] NZ search failed transiently; serving surviving country:",
+      nzSettled.reason,
+    );
+    const survivor = auSettled.value;
+    return {
+      ...survivor,
+      countries: ["AU"],
+      ...(bias ? { bias } : {}),
+      datasetVersions: survivor.datasetVersion ? { au: survivor.datasetVersion } : {},
+    };
+  }
+
+  if (auSettled.status === "rejected" && nzSettled.status === "fulfilled") {
+    console.warn(
+      "[edgeSearchAnz] AU search failed transiently; serving surviving country:",
+      auSettled.reason,
+    );
+    const survivor = nzSettled.value;
+    return {
+      ...survivor,
+      countries: ["NZ"],
+      ...(bias ? { bias } : {}),
+      datasetVersions: survivor.datasetVersion ? { nz: survivor.datasetVersion } : {},
+    };
+  }
+
+  if (nzSettled.status !== "fulfilled" || auSettled.status !== "fulfilled") {
+    throw new Error("Unreachable settled state");
+  }
+
+  const nzRes = nzSettled.value;
+  const auRes = auSettled.value;
 
   const nzScore =
     (nzRes.exactMatch ? 100 : 0) +

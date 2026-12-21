@@ -695,6 +695,47 @@ const baseManifest = JSON.parse(
     const rHealth = await worker.fetch(new Request("https://cosm.kiwi/anz-address/api/health"), env);
     const health = (await rHealth.json()) as any;
     assert(health.ok === true && health.manifest.addresses_count > 18_000_000, `Expected >18M combined ANZ addresses, got ${health.manifest?.addresses_count}`);
+
+    // 9d. Broad 3-char prefix regression ("55 cab", limit=9): bounded R2 reads & resilient to transient range errors
+    let inFlight = 0;
+    let peakInFlight = 0;
+    let totalRangeReads = 0;
+    let injectedFailure = false;
+    const baseGet = env.ADDRESS_BUCKET.get.bind(env.ADDRESS_BUCKET);
+    const wrappedEnv = {
+      ...env,
+      ADDRESS_BUCKET: {
+        ...env.ADDRESS_BUCKET,
+        get: async (key: string, opts?: any) => {
+          if (opts?.range) {
+            totalRangeReads++;
+            inFlight++;
+            if (inFlight > peakInFlight) peakInFlight = inFlight;
+            try {
+              // Inject a single transient R2 error on the 2nd range read to prove Promise.allSettled resilience
+              if (!injectedFailure && totalRangeReads === 2) {
+                injectedFailure = true;
+                throw new Error("Simulated transient R2 subrequest error");
+              }
+              return await baseGet(key, opts);
+            } finally {
+              inFlight--;
+            }
+          }
+          return baseGet(key, opts);
+        },
+      } as unknown as R2Bucket,
+    };
+
+    const rBroad = await worker.fetch(
+      new Request("https://cosm.kiwi/anz-address/api/search?q=55+cab&limit=9"),
+      wrappedEnv,
+    );
+    assert(rBroad.status === 200, `Broad 3-char ANZ search must return 200 (got ${rBroad.status})`);
+    const broad = (await rBroad.json()) as any;
+    assert(Array.isArray(broad.addresses) && broad.addresses.length > 0, "Broad 3-char ANZ search must still return matches despite transient range error");
+    assert(totalRangeReads <= 8, `Broad 3-char ANZ search should cap total R2 range reads <= 8 (got ${totalRangeReads})`);
+    assert(peakInFlight <= 8, `Peak concurrent R2 range reads must stay <= 8 (got ${peakInFlight})`);
   }
 
   console.log(`✅ 9. Unified /anz-address/* trans-Tasman search, auto-routed reverse, MCP & dual attribution${hasLocalAu ? " (incl. 18.58M combined NZ+AU)" : ""}: PASS`);

@@ -51,7 +51,21 @@ See [docs/anz-package-design.md](./docs/anz-package-design.md) for the full comp
 
 ---
 
-## `v0.5.0` — Coordinate Correctness & NZ Geocode Provenance *(Next)*
+## `v0.4.4` — Oceania Places & Suburb Gazetteer (`scope="all"`) *(Next)*
+
+Add unified city, suburb, island, and country lookup directly inside the existing `<AddressComplete>` / `<anz-address-search>` components and Edge Worker — **zero new components, zero ODbL, 100% backwards-compatible**:
+
+1. **Zero-ODbL Gazetteer Artifact (`places.json` / `places.bin`):**
+   - **NZ suburbs & towns (~3k):** Derived directly from `nz-addresses.parquet` (`GROUP BY suburb_locality, town_city` → centroid `AVG(lat)`, `AVG(lon)`, `COUNT(*)` popularity rank via `@cosmkiwi/bun-polars`).
+   - **AU suburbs & cities (~16k):** Derived directly from `au-addresses.parquet` (`GROUP BY locality_name, state, postcode` → centroid + `COUNT(*)` rank).
+   - **Pacific islands, countries & towns (~100–150):** Pre-compiled from **Natural Earth 1:10m** (`ne_10m_populated_places_simple` + `ne_10m_admin_0_countries`, Public Domain / CC0) covering Fiji, Samoa, Tonga, Vanuatu, New Caledonia, Cook Islands, Niue, Tuvalu, and regional capitals.
+2. **Backwards-Compatible `scope` Prop & API (`core`, `worker`, `svelte`, `web-component`):**
+   - Add `scope?: "addresses" | "places" | "all"` (default `"addresses"`, preserving strict street-address behavior for checkout/billing forms) and optional `kind?: "address" | "suburb" | "city" | "island" | "country"` on `ResolvedAddress`.
+   - Support `?scope=addresses|places|all` on `/api/search` (and `scope` parameter on MCP `*_address_search` tools), plus `country="oceania"` (or `"anz"` + Pacific gazetteer when `scope !== "addresses"`).
+
+---
+
+## `v0.5.0` — Coordinate Correctness & NZ Geocode Provenance
 
 Focus on foundational coordinate guarantees and NZ/AU geocode provenance parity while keeping the base dataset 100% **CC BY 4.0** (LINZ + Stats NZ) and adding **0 bytes** to the autocomplete street index:
 
